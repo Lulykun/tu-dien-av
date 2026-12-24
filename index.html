@@ -939,7 +939,7 @@
   <div class="header-top">
     <div class="brand">
       <span class="brand-badge">A↔V</span>
-      <span>Từ Điển Cá Nhân <small style="font-size:11px;font-weight:700;color:var(--accent);background:var(--accent-light);padding:2px 6px;border-radius:6px;vertical-align:middle;">v3.4</small></span>
+      <span>Từ Điển Cá Nhân <small style="font-size:11px;font-weight:700;color:var(--accent);background:var(--accent-light);padding:2px 6px;border-radius:6px;vertical-align:middle;">v3.5</small></span>
     </div>
     <div id="netStatus" class="net-status">
       <span class="net-dot"></span>
@@ -1048,6 +1048,14 @@
       </div>
       <div class="muted" style="font-size:13px; margin-bottom:10px;">
         Chọn được <strong>nhiều file cùng lúc</strong> để gộp nhiều nguồn: <strong>.jsonl / .ndjson</strong> (<code>thichhoc-dict</code> 93 shard, tự nhận biến thể <code>stopped→stop</code>), <strong>.txt</strong> (StarDict/Hồ Ngọc Đức như <code>anhviet109K.txt</code>, <code>vietanh.txt</code>), <strong>.json</strong>, <strong>.csv / .tsv</strong>. Dữ liệu cũ được giữ nguyên khi gộp thêm.
+      </div>
+      <div style="margin-bottom:10px;">
+        <button id="syncFromGithubBtn" class="btn btn-primary" type="button" style="width:100%; background:linear-gradient(135deg, #1e40af, #0d9488); border:none; padding:12px;">
+          ⚡ Tải trọn bộ từ điển từ GitHub Pages (1 chạm)
+        </button>
+        <div class="muted" style="font-size:11.5px; margin-top:5px;">
+          Tự động tìm và nạp <code>data/anhviet109K.txt</code>, <code>data/vietanh.txt</code> và <code>data/thichhoc-all.jsonl</code> trên cùng repo GitHub của bạn (không cần AirDrop).
+        </div>
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
         <button id="importOfflineEnViBtn" class="btn btn-accent" type="button">📥 Nạp Anh → Việt (đa file)</button>
@@ -2277,6 +2285,110 @@
     } catch (err) {
       txt.textContent = 'Lỗi khi nạp file: ' + err.message;
       showToast('Lỗi nạp file từ điển');
+    }
+  }
+
+  async function tryFetchDictFile(candidates) {
+    for (const url of candidates) {
+      try {
+        const res = await fetch(url, { cache: 'no-cache' });
+        if (res.ok) return { url, text: await res.text() };
+      } catch {}
+    }
+    return null;
+  }
+
+  async function syncFromGithubPages() {
+    const wrap = document.getElementById('importProgressWrap');
+    const bar = document.getElementById('importProgressBar');
+    const txt = document.getElementById('importProgressText');
+    const btn = document.getElementById('syncFromGithubBtn');
+    if (btn) btn.disabled = true;
+    wrap.style.display = 'block';
+    bar.style.width = '5%';
+    txt.textContent = 'Đang kiểm tra các file dữ liệu trên GitHub Pages...';
+
+    const tasks = [
+      {
+        label: 'anhviet109K.txt',
+        direction: 'en-vi',
+        type: 'stardict',
+        urls: ['./data/anhviet109K.txt', './anhviet109K.txt']
+      },
+      {
+        label: 'vietanh.txt',
+        direction: 'vi-en',
+        type: 'stardict',
+        urls: ['./data/vietanh.txt', './vietanh.txt']
+      },
+      {
+        label: 'thichhoc-all.jsonl',
+        direction: 'en-vi',
+        type: 'jsonl',
+        urls: ['./data/thichhoc-all.jsonl', './thichhoc-all.jsonl']
+      }
+    ];
+
+    const summary = [];
+    let foundAny = false;
+    const BATCH = 1000;
+
+    try {
+      for (let t = 0; t < tasks.length; t++) {
+        const task = tasks[t];
+        txt.textContent = `[${t + 1}/${tasks.length}] Đang tìm ${task.label}...`;
+        await yieldToUI();
+        const hit = await tryFetchDictFile(task.urls);
+        if (!hit) {
+          summary.push(`⏭ Bỏ qua ${task.label} (chưa thấy trên repo)`);
+          continue;
+        }
+        foundAny = true;
+        txt.textContent = `[${t + 1}/${tasks.length}] Đang phân tích ${task.label}...`;
+        await yieldToUI();
+
+        let entries = [];
+        let forms = [];
+        if (task.type === 'jsonl') {
+          const parsed = parseJsonlDict(hit.text, task.direction, 'thichhoc-dict');
+          entries = parsed.entries;
+          forms = parsed.forms;
+        } else {
+          entries = parseStarDictTxt(hit.text, task.direction).map(e => ({ ...e, source: task.label }));
+        }
+
+        const storeName = task.direction === 'vi-en' ? 'offline_vi_en' : 'offline_en_vi';
+        for (let i = 0; i < entries.length; i += BATCH) {
+          await idbPutBatch(storeName, entries.slice(i, i + BATCH));
+          if (i % 3000 === 0) {
+            const pct = Math.min(98, Math.round(((t + (i + BATCH) / Math.max(1, entries.length)) / tasks.length) * 100));
+            bar.style.width = `${pct}%`;
+            txt.textContent = `[${t + 1}/${tasks.length}] Đang lưu ${task.label}: ${Math.min(i + BATCH, entries.length).toLocaleString('vi-VN')} / ${entries.length.toLocaleString('vi-VN')} mục...`;
+            await yieldToUI();
+          }
+        }
+        if (forms.length > 0) {
+          for (let j = 0; j < forms.length; j += BATCH) {
+            await idbPutBatch('offline_forms', forms.slice(j, j + BATCH));
+          }
+        }
+        summary.push(`✅ ${task.label}: ${entries.length.toLocaleString('vi-VN')} từ${forms.length ? ` + ${forms.length.toLocaleString('vi-VN')} biến thể` : ''}`);
+      }
+
+      bar.style.width = '100%';
+      if (!foundAny) {
+        txt.innerHTML = '⚠️ Chưa tìm thấy file nào trong thư mục <code>data/</code> trên GitHub Pages.<br>Hãy upload <code>anhviet109K.txt</code>, <code>vietanh.txt</code> hoặc <code>thichhoc-all.jsonl</code> vào thư mục <code>data/</code> trên repo rồi bấm lại.';
+        showToast('Chưa thấy file trong thư mục data/');
+      } else {
+        txt.innerHTML = summary.join('<br>');
+        await updateCacheStats();
+        showToast('Đồng bộ bộ từ từ GitHub hoàn tất!');
+      }
+    } catch (err) {
+      txt.textContent = 'Lỗi khi tải từ GitHub Pages: ' + err.message;
+      showToast('Lỗi tải dữ liệu');
+    } finally {
+      if (btn) btn.disabled = false;
     }
   }
 
@@ -4076,6 +4188,7 @@ Hãy liệt kê 4 đến 6 từ/cụm từ tiếng Anh tương ứng chính xác
     });
 
     // Offline Dictionary Import / Clear
+    document.getElementById('syncFromGithubBtn').addEventListener('click', syncFromGithubPages);
     document.getElementById('importOfflineEnViBtn').addEventListener('click', () => {
       document.getElementById('importOfflineEnViFile').click();
     });
