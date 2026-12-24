@@ -2081,11 +2081,32 @@
         continue;
       }
 
-      // Extract POS & Meanings for En -> Vi (thichhoc-dict compatible)
-      const posLabel = String(obj.pos || obj.part_of_speech || obj.partOfSpeech || '').trim();
+      // Extract POS & Meanings for En -> Vi (100% matched to thichhoc-dict schema: senses_vi, gloss_en, senses_en, pron, inflections)
+      const POS_VI_MAP = {
+        n: 'Danh từ', noun: 'Danh từ',
+        v: 'Động từ', verb: 'Động từ',
+        a: 'Tính từ', adj: 'Tính từ', adjective: 'Tính từ', s: 'Tính từ',
+        r: 'Trạng từ', adv: 'Trạng từ', adverb: 'Trạng từ',
+        prep: 'Giới từ', conj: 'Liên từ', pron: 'Đại từ', interj: 'Thán từ',
+        det: 'Từ hạn định', art: 'Mạo từ', num: 'Số từ', phr: 'Cụm từ'
+      };
+      const posRaw = String(obj.pos || obj.part_of_speech || obj.partOfSpeech || '').trim();
+      const posLabel = POS_VI_MAP[posRaw.toLowerCase()] || posRaw;
       const defs = [];
 
-      const rawSenses = obj.senses || obj.meanings || obj.definitions || obj.translations || obj.glosses || [];
+      // Native thichhoc-dict format: senses_vi (array of strings) + gloss_en / senses_en
+      if (Array.isArray(obj.senses_vi) && obj.senses_vi.length > 0) {
+        const glossArr = Array.isArray(obj.gloss_en) ? obj.gloss_en : (Array.isArray(obj.senses_en) ? obj.senses_en : []);
+        for (let gi = 0; gi < obj.senses_vi.length; gi++) {
+          const viStr = String(obj.senses_vi[gi] || '').trim();
+          const enGloss = String(glossArr[gi] || (gi === 0 && glossArr[0] ? glossArr[0] : '') || '').trim();
+          if (viStr) {
+            defs.push({ vi: viStr, en_gloss: enGloss, examples: [] });
+          }
+        }
+      }
+
+      const rawSenses = defs.length === 0 ? (obj.senses || obj.meanings || obj.definitions || obj.translations || obj.glosses || []) : [];
       if (Array.isArray(rawSenses) && rawSenses.length > 0) {
         for (const s of rawSenses) {
           if (typeof s === 'string') {
@@ -2114,10 +2135,15 @@
         defs.push({ vi: String(obj.vi || obj.meaning || obj.definition).trim(), en_gloss: '', examples: [] });
       }
 
+      if (!defs.length && Array.isArray(obj.gloss_en) && obj.gloss_en.length > 0) {
+        for (const g of obj.gloss_en) {
+          if (String(g || '').trim()) defs.push({ vi: String(g).trim(), en_gloss: '', examples: [] });
+        }
+      }
       if (!defs.length) continue;
 
       const meaningBlock = {
-        pos_en: posLabel,
+        pos_en: posRaw,
         pos_vi: posLabel || 'Nghĩa',
         definitions: defs
       };
