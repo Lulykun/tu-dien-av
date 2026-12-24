@@ -1052,8 +1052,8 @@
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
         <button id="importOfflineEnViBtn" class="btn btn-accent" type="button">📥 Nạp Anh → Việt (đa file)</button>
         <button id="importOfflineViEnBtn" class="btn btn-primary" type="button">📥 Nạp Việt → Anh (đa file)</button>
-        <input id="importOfflineEnViFile" type="file" multiple accept=".jsonl,.ndjson,.txt,.json,.csv,.tsv,text/plain,application/json,text/csv" style="display:none;">
-        <input id="importOfflineViEnFile" type="file" multiple accept=".jsonl,.ndjson,.txt,.json,.csv,.tsv,text/plain,application/json,text/csv" style="display:none;">
+        <input id="importOfflineEnViFile" type="file" multiple style="display:none;">
+        <input id="importOfflineViEnFile" type="file" multiple style="display:none;">
       </div>
       <div class="toggle-row">
         <div>
@@ -2046,7 +2046,10 @@
       try { obj = JSON.parse(line); } catch { continue; }
       if (!obj || typeof obj !== 'object') continue;
 
-      const rawWord = obj.headword || obj.lemma || obj.word || obj.term || '';
+      let rawWord = obj.headword || obj.lemma || obj.word || obj.term || obj.hw || obj.entry || '';
+      if (!rawWord && typeof obj.id === 'string' && obj.id.includes(':')) {
+        rawWord = obj.id.split(':')[1] || '';
+      }
       const word = String(rawWord).trim();
       if (!word) continue;
       const key = word.toLowerCase();
@@ -2082,13 +2085,14 @@
       const posLabel = String(obj.pos || obj.part_of_speech || obj.partOfSpeech || '').trim();
       const defs = [];
 
-      const rawSenses = obj.senses || obj.meanings || obj.definitions || obj.translations || [];
+      const rawSenses = obj.senses || obj.meanings || obj.definitions || obj.translations || obj.glosses || [];
       if (Array.isArray(rawSenses) && rawSenses.length > 0) {
         for (const s of rawSenses) {
           if (typeof s === 'string') {
             defs.push({ vi: s.trim(), en_gloss: '', examples: [] });
           } else if (s && typeof s === 'object') {
-            const viText = s.vi || s.gloss_vi || s.translation || s.meaning || s.definition_vi || s.gloss || s.text || '';
+            const viRaw = s.vi || s.vietnamese || s.gloss_vi || s.translation || s.meaning || s.definition_vi || s.gloss || s.text || (Array.isArray(s.vi_glosses) ? s.vi_glosses.join('; ') : '') || '';
+            const viText = Array.isArray(viRaw) ? viRaw.join('; ') : viRaw;
             const enGloss = s.en || s.en_gloss || s.definition || s.def || '';
             const exList = [];
             if (Array.isArray(s.examples)) {
@@ -2137,7 +2141,7 @@
       }
 
       // Extract word forms / inflections (stopped -> stop, ran -> run, geese -> goose)
-      const formSources = [obj.forms, obj.inflections, obj.variants, obj.aliases];
+      const formSources = [obj.forms, obj.inflections, obj.infl, obj.word_forms, obj.variants, obj.aliases];
       for (const fs of formSources) {
         if (!Array.isArray(fs)) continue;
         for (const fItem of fs) {
@@ -2231,9 +2235,19 @@
       }
 
       bar.style.width = '100%';
-      txt.textContent = `Hoàn tất! Đã gộp ${totalEntries.toLocaleString('vi-VN')} mục từ${totalForms ? ` + ${totalForms.toLocaleString('vi-VN')} biến thể từ` : ''} từ ${files.length} file.`;
-      await updateCacheStats();
-      showToast(`Đã nạp thành công ${totalEntries.toLocaleString('vi-VN')} từ!`);
+      if (totalEntries === 0) {
+        let sampleLine = '';
+        try {
+          const firstTxt = await files[0].text();
+          sampleLine = (firstTxt.split(/\r?\n/).find(l => l.trim()) || '').trim().slice(0, 220);
+        } catch {}
+        txt.innerHTML = `⚠️ Không đọc được mục từ nào từ ${files.length} file (tên file đầu: <strong>${escapeHtml(files[0].name)}</strong>).<br>Dòng mẫu đầu tiên: <code style="font-size:11px; word-break:break-all;">${escapeHtml(sampleLine || '(trống)')}</code>`;
+        showToast('Chưa nhận diện được cấu trúc file');
+      } else {
+        txt.textContent = `Hoàn tất! Đã gộp ${totalEntries.toLocaleString('vi-VN')} mục từ${totalForms ? ` + ${totalForms.toLocaleString('vi-VN')} biến thể từ` : ''} từ ${files.length} file.`;
+        await updateCacheStats();
+        showToast(`Đã nạp thành công ${totalEntries.toLocaleString('vi-VN')} từ!`);
+      }
     } catch (err) {
       txt.textContent = 'Lỗi khi nạp file: ' + err.message;
       showToast('Lỗi nạp file từ điển');
