@@ -939,7 +939,7 @@
   <div class="header-top">
     <div class="brand">
       <span class="brand-badge">A↔V</span>
-      <span>Từ Điển Cá Nhân <small style="font-size:11px;font-weight:700;color:var(--accent);background:var(--accent-light);padding:2px 6px;border-radius:6px;vertical-align:middle;">v3.5</small></span>
+      <span>Từ Điển Cá Nhân <small style="font-size:11px;font-weight:700;color:var(--accent);background:var(--accent-light);padding:2px 6px;border-radius:6px;vertical-align:middle;">v3.6</small></span>
     </div>
     <div id="netStatus" class="net-status">
       <span class="net-dot"></span>
@@ -1104,7 +1104,16 @@
       </div>
 
       <div class="form-group">
-        <label class="form-label" for="pexelsKeyInput">Pexels API Key (Tùy chọn - Ảnh minh họa)</label>
+        <label class="form-label" for="pixabayKeyInput">Pixabay API Key (Tùy chọn - Ưu tiên ảnh đẹp, miễn phí)</label>
+        <div style="display:flex; gap:8px;">
+          <input id="pixabayKeyInput" class="form-input" type="password" placeholder="Nhập Pixabay API Key...">
+          <button id="togglePixabayKeyBtn" class="btn" type="button">Hiện</button>
+        </div>
+        <div class="muted" style="font-size:11.5px; margin-top:4px;">Lấy key miễn phí tại <code>pixabay.com/api/docs/</code> (không cần chờ duyệt).</div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="pexelsKeyInput">Pexels API Key (Tùy chọn - Dự phòng nếu đã có key)</label>
         <div style="display:flex; gap:8px;">
           <input id="pexelsKeyInput" class="form-input" type="password" placeholder="Nhập Pexels API Key...">
           <button id="togglePexelsKeyBtn" class="btn" type="button">Hiện</button>
@@ -1211,6 +1220,7 @@
     GEMINI_KEY: 'td_gemini_key',
     GEMINI_MODEL: 'td_gemini_model',
     PEXELS_KEY: 'td_pexels_key',
+    PIXABAY_KEY: 'td_pixabay_key',
     THEME: 'td_theme',
     CUSTOM_TAGS: 'td_custom_tags',
     AUTO_WIKI_PHOTO: 'td_auto_wiki_photo'
@@ -1249,6 +1259,7 @@
       geminiKey: lsGet(STORAGE_KEYS.GEMINI_KEY, '').trim(),
       geminiModel: lsGet(STORAGE_KEYS.GEMINI_MODEL, DEFAULT_MODEL).trim() || DEFAULT_MODEL,
       pexelsKey: lsGet(STORAGE_KEYS.PEXELS_KEY, '').trim(),
+      pixabayKey: lsGet(STORAGE_KEYS.PIXABAY_KEY, '').trim(),
       theme: lsGet(STORAGE_KEYS.THEME, 'auto'),
       autoWikiPhoto: lsGet(STORAGE_KEYS.AUTO_WIKI_PHOTO, 'true') !== 'false'
     };
@@ -2810,6 +2821,41 @@ Hãy liệt kê 4 đến 6 từ/cụm từ tiếng Anh tương ứng chính xác
     return callGeminiJSON(prompt, schema);
   }
 
+  async function fetchPixabayPhoto(query) {
+    const { pixabayKey } = getSettings();
+    if (!pixabayKey || !query) return null;
+    try {
+      const url = `https://pixabay.com/api/?key=${encodeURIComponent(pixabayKey)}&q=${encodeURIComponent(query)}&image_type=photo&orientation=horizontal&safesearch=true&per_page=3`;
+      const res = await fetch(url);
+      if (!res.ok) return null;
+      const data = await res.json();
+      const hit = data?.hits?.[0];
+      if (!hit || !hit.webformatURL) return null;
+      return {
+        url: hit.webformatURL,
+        photographer: `${hit.user || 'Pixabay'} / Pixabay`,
+        photoUrl: hit.pageURL || 'https://pixabay.com'
+      };
+    } catch { return null; }
+  }
+
+  async function fetchBestPhoto(query) {
+    const s = getSettings();
+    if (s.pixabayKey) {
+      const px = await fetchPixabayPhoto(query);
+      if (px) return px;
+    }
+    if (s.pexelsKey) {
+      const pe = await fetchPexelsPhoto(query);
+      if (pe) return pe;
+    }
+    if (s.autoWikiPhoto) {
+      const wk = await fetchFreeWikimediaPhoto(query);
+      if (wk) return wk;
+    }
+    return null;
+  }
+
   async function fetchPexelsPhoto(query) {
     const { pexelsKey } = getSettings();
     if (!pexelsKey || !query) return null;
@@ -2927,24 +2973,14 @@ Hãy liệt kê 4 đến 6 từ/cụm từ tiếng Anh tương ứng chính xác
           await addToHistory(entry.cacheKey, entry.word, 'en-vi');
           renderEnViResult(entry, true);
 
-          // Optional background real photo (Pexels or Free Wikimedia, non-blocking)
+          // Optional background real photo (Pixabay -> Pexels -> Wikimedia, non-blocking)
           if (navigator.onLine && !entry.photo) {
-            const s = getSettings();
-            if (s.pexelsKey) {
-              fetchPexelsPhoto(entry.word).then(ph => {
-                if (ph && state.currentEntry && state.currentEntry.word === entry.word) {
-                  state.currentEntry.photo = ph;
-                  renderEnViResult(state.currentEntry, true);
-                }
-              });
-            } else if (s.autoWikiPhoto) {
-              fetchFreeWikimediaPhoto(entry.word).then(ph => {
-                if (ph && state.currentEntry && state.currentEntry.word === entry.word) {
-                  state.currentEntry.photo = ph;
-                  renderEnViResult(state.currentEntry, true);
-                }
-              });
-            }
+            fetchBestPhoto(entry.word).then(ph => {
+              if (ph && state.currentEntry && state.currentEntry.word === entry.word) {
+                state.currentEntry.photo = ph;
+                renderEnViResult(state.currentEntry, true);
+              }
+            });
           }
           return;
         }
@@ -3185,7 +3221,7 @@ Hãy liệt kê 4 đến 6 từ/cụm từ tiếng Anh tương ứng chính xác
         entry.collocations = details.collocations || [];
 
         if (details.is_concrete_visual && details.image_query) {
-          entry.photo = await fetchPexelsPhoto(details.image_query);
+          entry.photo = await fetchBestPhoto(details.image_query);
         }
         entry.detailsLoaded = true;
         entry.updatedAt = Date.now();
@@ -3958,6 +3994,8 @@ Hãy liệt kê 4 đến 6 từ/cụm từ tiếng Anh tương ứng chính xác
     document.getElementById('geminiKeyInput').value = s.geminiKey;
     document.getElementById('geminiModelInput').value = s.geminiModel;
     document.getElementById('pexelsKeyInput').value = s.pexelsKey;
+    const pbEl = document.getElementById('pixabayKeyInput');
+    if (pbEl) pbEl.value = s.pixabayKey;
     document.getElementById('themeSelect').value = s.theme;
     const wikiEl = document.getElementById('autoWikiPhotoToggle');
     if (wikiEl) wikiEl.checked = s.autoWikiPhoto;
@@ -4146,6 +4184,10 @@ Hãy liệt kê 4 đến 6 từ/cụm từ tiếng Anh tương ứng chính xác
       const inp = document.getElementById('geminiKeyInput');
       inp.type = inp.type === 'password' ? 'text' : 'password';
     });
+    document.getElementById('togglePixabayKeyBtn').addEventListener('click', () => {
+      const inp = document.getElementById('pixabayKeyInput');
+      inp.type = inp.type === 'password' ? 'text' : 'password';
+    });
     document.getElementById('togglePexelsKeyBtn').addEventListener('click', () => {
       const inp = document.getElementById('pexelsKeyInput');
       inp.type = inp.type === 'password' ? 'text' : 'password';
@@ -4159,6 +4201,7 @@ Hãy liệt kê 4 đến 6 từ/cụm từ tiếng Anh tương ứng chính xác
       lsSet(STORAGE_KEYS.GEMINI_KEY, document.getElementById('geminiKeyInput').value.trim());
       lsSet(STORAGE_KEYS.GEMINI_MODEL, document.getElementById('geminiModelInput').value.trim() || DEFAULT_MODEL);
       lsSet(STORAGE_KEYS.PEXELS_KEY, document.getElementById('pexelsKeyInput').value.trim());
+      lsSet(STORAGE_KEYS.PIXABAY_KEY, document.getElementById('pixabayKeyInput').value.trim());
       lsSet(STORAGE_KEYS.THEME, document.getElementById('themeSelect').value);
       syncSettingsUI();
       showToast('Đã lưu cài đặt');
