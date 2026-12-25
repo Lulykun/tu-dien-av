@@ -939,7 +939,7 @@
   <div class="header-top">
     <div class="brand">
       <span class="brand-badge">A↔V</span>
-      <span>Từ Điển Cá Nhân <small style="font-size:11px;font-weight:700;color:var(--accent);background:var(--accent-light);padding:2px 6px;border-radius:6px;vertical-align:middle;">v3.6</small></span>
+      <span>Từ Điển Cá Nhân <small style="font-size:11px;font-weight:700;color:var(--accent);background:var(--accent-light);padding:2px 6px;border-radius:6px;vertical-align:middle;">v3.7</small></span>
     </div>
     <div id="netStatus" class="net-status">
       <span class="net-dot"></span>
@@ -989,9 +989,13 @@
   <!-- TAB 2: SỔ TỪ -->
   <section id="tab-vocab" class="tab-view">
     <div class="card">
-      <div class="card-title">
+      <div class="card-title" style="flex-wrap:wrap; gap:8px;">
         <span>Sổ từ vựng (<span id="vocabCount">0</span>)</span>
-        <button id="goFlashcardFromVocab" class="btn btn-accent btn-sm" type="button">Ôn Flashcard</button>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button id="importToeicCsvBtn" class="btn btn-primary btn-sm" type="button">📥 Nạp CSV TOEIC</button>
+          <input id="importToeicCsvFile" type="file" style="display:none;">
+          <button id="goFlashcardFromVocab" class="btn btn-accent btn-sm" type="button">Ôn Flashcard</button>
+        </div>
       </div>
       <div class="form-group" style="margin-bottom:10px;">
         <input id="vocabSearchInput" class="form-input" type="search" placeholder="Tìm trong sổ từ...">
@@ -1054,7 +1058,7 @@
           ⚡ Tải trọn bộ từ điển từ GitHub Pages (1 chạm)
         </button>
         <div class="muted" style="font-size:11.5px; margin-top:5px;">
-          Tự động tìm và nạp <code>data/anhviet109K.txt</code>, <code>data/vietanh.txt</code> và <code>data/thichhoc-all.jsonl</code> trên cùng repo GitHub của bạn (không cần AirDrop).
+          Tự động tìm và nạp <code>data/anhviet109K.txt</code>, <code>data/vietanh.txt</code>, <code>data/thichhoc-all.jsonl</code> và <code>data/toeic-600.csv</code> trên cùng repo GitHub của bạn (không cần AirDrop).
         </div>
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -1999,6 +2003,201 @@
     return entries;
   }
 
+  function parseCsvRows(text) {
+    const clean = String(text || '').replace(/^\uFEFF/, '');
+    const rows = [];
+    let row = [];
+    let field = '';
+    let inQuotes = false;
+    for (let i = 0; i < clean.length; i++) {
+      const ch = clean[i];
+      if (inQuotes) {
+        if (ch === '"') {
+          if (clean[i + 1] === '"') {
+            field += '"';
+            i++;
+          } else {
+            inQuotes = false;
+          }
+        } else {
+          field += ch;
+        }
+      } else {
+        if (ch === '"') {
+          inQuotes = true;
+        } else if (ch === ',') {
+          row.push(field);
+          field = '';
+        } else if (ch === '\n') {
+          row.push(field);
+          if (row.some(c => c.trim() !== '')) rows.push(row);
+          row = [];
+          field = '';
+        } else if (ch !== '\r') {
+          field += ch;
+        }
+      }
+    }
+    row.push(field);
+    if (row.some(c => c.trim() !== '')) rows.push(row);
+    return rows;
+  }
+
+  function mapToeicPosVi(rawType) {
+    const t = String(rawType || '').trim().toLowerCase().replace(/\./g, '');
+    if (!t) return 'Từ vựng';
+    if (t === 'n' || t === 'noun') return 'Danh từ';
+    if (t === 'v' || t === 'verb') return 'Động từ';
+    if (t === 'adj' || t === 'a' || t === 'adjective') return 'Tính từ';
+    if (t === 'adv' || t === 'r' || t === 'adverb') return 'Trạng từ';
+    if (t === 'prep' || t === 'preposition') return 'Giới từ';
+    if (t === 'conj' || t === 'conjunction') return 'Liên từ';
+    if (t === 'pron' || t === 'pronoun') return 'Đại từ';
+    if (t === 'phrase' || t === 'idiom') return 'Cụm từ';
+    return String(rawType || '').trim();
+  }
+
+  function parseToeicCsvToVocab(text) {
+    const rows = parseCsvRows(text);
+    if (rows.length < 2) return [];
+    const header = rows[0].map(h => h.trim().toLowerCase());
+    const idx = (name) => header.indexOf(name);
+    const iEn = idx('english');
+    const iType = idx('type');
+    const iVi = idx('vietnamese');
+    const iPron = idx('pronounce');
+    const iExplain = idx('explain');
+    const iEx = idx('example');
+    const iExVi = idx('example_vietnamese');
+    const iImg = idx('image_url');
+    const iAudio = idx('audio_url');
+    const iTopic = idx('topic');
+    if (iEn === -1 || iVi === -1) return [];
+
+    const safeHttp = (u) => {
+      const s = String(u || '').trim();
+      return /^https?:\/\//i.test(s) ? s : '';
+    };
+
+    const records = [];
+    for (let r = 1; r < rows.length; r++) {
+      const cols = rows[r];
+      const displayWord = String(cols[iEn] || '').trim();
+      const meaningVi = String(cols[iVi] || '').trim();
+      if (!displayWord) continue;
+      const key = displayWord.toLowerCase();
+      const topic = iTopic >= 0 ? String(cols[iTopic] || '').trim() : '';
+      const tags = ['TOEIC'];
+      if (topic && !tags.includes(topic)) tags.push(topic);
+      records.push({
+        word: key,
+        displayWord,
+        ipaUs: iPron >= 0 ? String(cols[iPron] || '').trim() : '',
+        ipaUk: '',
+        audioUs: iAudio >= 0 ? safeHttp(cols[iAudio]) : '',
+        audioUk: '',
+        imageUrl: iImg >= 0 ? safeHttp(cols[iImg]) : '',
+        cefr: '',
+        posVi: mapToeicPosVi(iType >= 0 ? cols[iType] : ''),
+        mainMeaningVi: meaningVi,
+        explainEn: iExplain >= 0 ? String(cols[iExplain] || '').trim() : '',
+        exampleEn: iEx >= 0 ? String(cols[iEx] || '').trim() : '',
+        exampleVi: iExVi >= 0 ? String(cols[iExVi] || '').trim() : '',
+        colloc: '',
+        tags,
+        srs: { interval: 0, ease: 2.5, reps: 0, due: Date.now(), lastReviewed: 0 },
+        createdAt: Date.now()
+      });
+    }
+    return records;
+  }
+
+  async function mergeToeicRecordsToVocab(records) {
+    if (!records.length) return { added: 0, updated: 0 };
+    const existingList = await idbGetAll('vocab_book');
+    const existingMap = new Map(existingList.map(item => [item.word, item]));
+    const toPut = [];
+    const offlineMissing = [];
+    let added = 0;
+    let updated = 0;
+
+    for (const rec of records) {
+      const prev = existingMap.get(rec.word);
+      if (prev) {
+        const mergedTags = Array.from(new Set([...(prev.tags || []), ...(rec.tags || [])]));
+        toPut.push({
+          ...prev,
+          ipaUs: prev.ipaUs || rec.ipaUs,
+          audioUs: prev.audioUs || rec.audioUs,
+          imageUrl: prev.imageUrl || rec.imageUrl,
+          posVi: prev.posVi || rec.posVi,
+          mainMeaningVi: prev.mainMeaningVi || rec.mainMeaningVi,
+          explainEn: prev.explainEn || rec.explainEn,
+          exampleEn: prev.exampleEn || rec.exampleEn,
+          exampleVi: prev.exampleVi || rec.exampleVi,
+          tags: mergedTags
+        });
+        updated++;
+      } else {
+        toPut.push(rec);
+        added++;
+      }
+
+      const offHit = await idbGet('offline_en_vi', rec.word);
+      if (!offHit) {
+        offlineMissing.push({
+          word: rec.word,
+          displayWord: rec.displayWord,
+          ipa: rec.ipaUs || '',
+          pos: rec.posVi || '',
+          meanings: [{
+            pos_en: '',
+            pos_vi: rec.posVi || 'Nghĩa',
+            definitions: [{
+              vi: rec.mainMeaningVi,
+              en_gloss: rec.explainEn || '',
+              examples: rec.exampleEn ? [{ en: rec.exampleEn, vi: rec.exampleVi || '' }] : []
+            }]
+          }],
+          searchText: `${rec.mainMeaningVi} ${rec.explainEn || ''}`.trim(),
+          source: 'toeic-600'
+        });
+      }
+    }
+
+    const BATCH = 300;
+    for (let i = 0; i < toPut.length; i += BATCH) {
+      await idbPutBatch('vocab_book', toPut.slice(i, i + BATCH));
+      await yieldToUI();
+    }
+    if (offlineMissing.length) {
+      for (let i = 0; i < offlineMissing.length; i += BATCH) {
+        await idbPutBatch('offline_en_vi', offlineMissing.slice(i, i + BATCH));
+      }
+    }
+    await loadVocab();
+    return { added, updated };
+  }
+
+  async function importToeicCsvFile(file) {
+    if (!file) return;
+    try {
+      showToast('Đang đọc file CSV TOEIC...');
+      const text = await file.text();
+      const records = parseToeicCsvToVocab(text);
+      if (!records.length) {
+        showToast('Không đọc được dòng nào. Hãy kiểm tra đúng header english,type,vietnamese...');
+        return;
+      }
+      const { added, updated } = await mergeToeicRecordsToVocab(records);
+      await updateCacheStats();
+      showToast(`Đã nạp TOEIC: thêm mới ${added.toLocaleString('vi-VN')} từ, cập nhật ${updated.toLocaleString('vi-VN')} từ!`);
+    } catch (err) {
+      console.error(err);
+      showToast('Lỗi khi nạp CSV TOEIC: ' + (err?.message || 'Không rõ'));
+    }
+  }
+
   function parseJsonDict(text, direction) {
     const data = JSON.parse(text);
     const entries = [];
@@ -2384,6 +2583,21 @@
           }
         }
         summary.push(`✅ ${task.label}: ${entries.length.toLocaleString('vi-VN')} từ${forms.length ? ` + ${forms.length.toLocaleString('vi-VN')} biến thể` : ''}`);
+      }
+
+      // Optional: TOEIC CSV directly into Sổ từ & Flashcard
+      txt.textContent = 'Đang kiểm tra file từ vựng TOEIC (data/toeic-600.csv)...';
+      await yieldToUI();
+      const toeicHit = await tryFetchDictFile(['./data/toeic-600.csv', './data/toeic.csv', './toeic-600.csv']);
+      if (toeicHit) {
+        const toeicRecords = parseToeicCsvToVocab(toeicHit.text);
+        if (toeicRecords.length > 0) {
+          foundAny = true;
+          const { added, updated } = await mergeToeicRecordsToVocab(toeicRecords);
+          summary.push(`✅ toeic-600.csv: +${added.toLocaleString('vi-VN')} từ mới vào Sổ từ${updated ? ` (cập nhật ${updated.toLocaleString('vi-VN')})` : ''}`);
+        }
+      } else {
+        summary.push('⏭ Bỏ qua toeic-600.csv (chưa thấy trên repo)');
       }
 
       bar.style.width = '100%';
@@ -3835,7 +4049,9 @@ Hãy liệt kê 4 đến 6 từ/cụm từ tiếng Anh tương ứng chính xác
 
     const fcTheme = getVisualTheme(card.displayWord, card.mainMeaningVi || '');
     const frontHtml = `
-      <div class="fc-visual-mini" style="background:${fcTheme.bg};">${fcTheme.svg}</div>
+      ${(card.imageUrl && navigator.onLine)
+        ? `<img src="${escapeHtml(card.imageUrl)}" alt="${escapeHtml(card.displayWord)}" loading="lazy" style="width:120px; height:84px; object-fit:cover; border-radius:12px; margin-bottom:10px; box-shadow:var(--shadow-sm);" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="fc-visual-mini" style="display:none; background:${fcTheme.bg};">${fcTheme.svg}</div>`
+        : `<div class="fc-visual-mini" style="background:${fcTheme.bg};">${fcTheme.svg}</div>`}
       <span class="pos-header" style="margin-bottom:10px;">${escapeHtml(card.posVi || 'Từ vựng')}</span>
       <div class="word-headword" style="font-size:32px; margin-bottom:10px;">${escapeHtml(card.displayWord)}</div>
       <div class="phonetics-row" style="justify-content:center;">
@@ -3851,7 +4067,8 @@ Hãy liệt kê 4 đến 6 từ/cụm từ tiếng Anh tương ứng chính xác
 
     const backHtml = `
       <div style="font-size:20px; font-weight:800; color:var(--primary-text); margin-bottom:6px;">${escapeHtml(card.displayWord)}</div>
-      <div style="font-size:18px; font-weight:700; margin-bottom:12px;">${escapeHtml(card.mainMeaningVi || '(Chưa có nghĩa)')}</div>
+      <div style="font-size:18px; font-weight:700; margin-bottom:6px;">${escapeHtml(card.mainMeaningVi || '(Chưa có nghĩa)')}</div>
+      ${card.explainEn ? `<div class="muted" style="font-size:12.5px; font-style:italic; margin-bottom:10px;">${escapeHtml(card.explainEn)}</div>` : '<div style="margin-bottom:6px;"></div>'}
       ${card.exampleEn ? `
         <div class="example-row" style="text-align:left; width:100%; margin-bottom:8px;">
           <div>
@@ -4232,6 +4449,16 @@ Hãy liệt kê 4 đến 6 từ/cụm từ tiếng Anh tương ứng chính xác
 
     // Offline Dictionary Import / Clear
     document.getElementById('syncFromGithubBtn').addEventListener('click', syncFromGithubPages);
+    const toeicBtn = document.getElementById('importToeicCsvBtn');
+    const toeicInput = document.getElementById('importToeicCsvFile');
+    if (toeicBtn && toeicInput) {
+      toeicBtn.addEventListener('click', () => toeicInput.click());
+      toeicInput.addEventListener('change', (e) => {
+        const f = e.target.files?.[0];
+        if (f) importToeicCsvFile(f);
+        e.target.value = '';
+      });
+    }
     document.getElementById('importOfflineEnViBtn').addEventListener('click', () => {
       document.getElementById('importOfflineEnViFile').click();
     });
