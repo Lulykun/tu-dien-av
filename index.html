@@ -929,7 +929,33 @@
       padding: 28px 16px;
       color: var(--text-2);
     }
-  </style>
+  
+/* === v3.9: TSL 1.2 & 30-Day TOEIC Roadmap === */
+.roadmap-card { padding: 14px; }
+.roadmap-header { display: flex; justify-content: space-between; align-items: center; gap: 10px; cursor: pointer; user-select: none; }
+.roadmap-header-title { font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 6px; }
+.roadmap-toggle-icon { font-size: 12px; color: var(--text-muted); transition: transform .2s ease; }
+.roadmap-card.open .roadmap-toggle-icon { transform: rotate(180deg); }
+.roadmap-body { display: none; margin-top: 12px; }
+.roadmap-card.open .roadmap-body { display: block; }
+.roadmap-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; margin-top: 10px; max-height: 360px; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-right: 2px; }
+.roadmap-item { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-soft, rgba(127,127,127,0.06)); }
+.roadmap-item.done { border-color: var(--accent); background: var(--accent-light, rgba(16,185,129,0.09)); }
+.roadmap-check { width: 18px; height: 18px; accent-color: var(--accent); flex-shrink: 0; cursor: pointer; }
+.roadmap-meta { flex: 1; min-width: 0; }
+.roadmap-day { font-size: 11px; font-weight: 700; color: var(--primary-text, var(--primary)); }
+.roadmap-topic { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.roadmap-count { font-size: 11px; color: var(--text-muted); }
+.roadmap-btns { display: flex; gap: 4px; flex-shrink: 0; }
+.roadmap-btns button { padding: 4px 7px; font-size: 11px; border-radius: 7px; }
+.qp-preset-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; align-items: center; }
+.qp-chip { font-size: 11.5px; padding: 4px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--card-bg); color: var(--text); cursor: pointer; }
+.qp-chip:active { opacity: .75; }
+.tsl-box { margin-top: 10px; padding: 11px 12px; border: 1px dashed var(--accent); border-radius: 10px; background: var(--accent-light, rgba(16,185,129,0.06)); }
+.tsl-box-title { font-size: 13px; font-weight: 700; margin-bottom: 4px; }
+.tsl-box-sub { font-size: 11.5px; color: var(--text-muted); line-height: 1.45; margin-bottom: 8px; }
+.tsl-box-sub a { color: var(--primary-text, var(--primary)); font-weight: 600; text-decoration: none; }
+</style>
 </head>
 <body>
 
@@ -939,7 +965,7 @@
   <div class="header-top">
     <div class="brand">
       <span class="brand-badge">A↔V</span>
-      <span>Từ Điển Cá Nhân <small style="font-size:11px;font-weight:700;color:var(--accent);background:var(--accent-light);padding:2px 6px;border-radius:6px;vertical-align:middle;">v3.8</small></span>
+      <span>Từ Điển Cá Nhân <small style="font-size:11px;font-weight:700;color:var(--accent);background:var(--accent-light);padding:2px 6px;border-radius:6px;vertical-align:middle;">v3.9</small></span>
     </div>
     <div id="netStatus" class="net-status">
       <span class="net-dot"></span>
@@ -994,6 +1020,8 @@
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
           <button id="openQuickPasteBtn" class="btn btn-sm" type="button" style="border-color:var(--primary); color:var(--primary-text);">📋 Dán nhanh (ETS)</button>
           <button id="importToeicCsvBtn" class="btn btn-primary btn-sm" type="button">📥 Nạp CSV TOEIC</button>
+          <button id="importTslVocabBtn" class="btn btn-sm" type="button" style="border-color:var(--accent); color:var(--accent);">📘 Nạp TSL 1.2</button>
+          <input id="importTslFileInput" type="file" style="display:none;">
           <input id="importToeicCsvFile" type="file" style="display:none;">
           <button id="goFlashcardFromVocab" class="btn btn-accent btn-sm" type="button">Ôn Flashcard</button>
         </div>
@@ -1007,6 +1035,24 @@
         <button id="deleteByTagBtn" class="btn btn-danger btn-sm" type="button">🗑 Xóa bộ từ nhãn này</button>
       </div>
     </div>
+    <div id="toeicRoadmapCard" class="card roadmap-card">
+      <div id="toeicRoadmapHeader" class="roadmap-header" role="button" aria-expanded="false">
+        <div class="roadmap-header-title">
+          <span>📅 Lộ trình 30 chủ đề (Day 01–30)</span>
+          <span id="roadmapProgressBadge" style="font-size:11px;font-weight:700;padding:2px 7px;border-radius:999px;background:var(--accent-light,rgba(16,185,129,0.12));color:var(--accent);">0/30</span>
+        </div>
+        <span class="roadmap-toggle-icon">▼</span>
+      </div>
+      <div class="roadmap-body">
+        <div class="progress-wrap" style="margin-bottom:6px;"><div id="roadmapProgressBar" class="progress-bar" style="width:0%;"></div></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:11.5px;" class="muted">
+          <span id="roadmapSummaryText">Chạm "+ Dán" để nạp nhanh từ của ngày đang học vào Sổ từ.</span>
+          <button id="resetRoadmapBtn" class="btn btn-sm" type="button" style="padding:3px 8px;font-size:11px;">Đặt lại tiến độ</button>
+        </div>
+        <div id="toeicRoadmapGrid" class="roadmap-grid"></div>
+      </div>
+    </div>
+
     <div id="vocabListCard" class="card">
       <div id="vocabListContainer"></div>
       <div id="vocabLoadMoreWrap" style="display:none; text-align:center; margin-top:12px;">
@@ -1074,7 +1120,16 @@
           ⚡ Tải trọn bộ từ điển từ GitHub Pages (1 chạm)
         </button>
         <div class="muted" style="font-size:11.5px; margin-top:5px;">
-          Tự động tìm và nạp <code>data/anhviet109K.txt</code>, <code>data/vietanh.txt</code>, <code>data/thichhoc-all.jsonl</code> và <code>data/toeic-600.csv</code> trên cùng repo GitHub của bạn (không cần AirDrop).
+          Tự động tìm và nạp <code>data/anhviet109K.txt</code>, <code>data/vietanh.txt</code>, <code>data/thichhoc-all.jsonl</code> và <code>data/toeic-600.csv</code> trên cùng repo GitHub của bạn (không cần AirDrop). Hỗ trợ thêm <code>data/tsl-1.2.csv</code>!
+        </div>
+        <div class="tsl-box">
+          <div class="tsl-box-title">📘 Bộ từ mở TOEIC — TSL 1.2 (1.250 từ, CC BY-SA 4.0)</div>
+          <div class="tsl-box-sub">
+            Tải file chính thức tại <a href="https://www.newgeneralservicelist.com/toeic-service-list" target="_blank" rel="noopener">newgeneralservicelist.com/toeic-service-list</a>
+            (chọn <em>TSL 1.2 list with basic statistics</em> hoặc <em>alphabetized</em>), sau đó nạp trực tiếp bên dưới hoặc đặt vào <code>data/tsl-1.2.csv</code> trên GitHub để đồng bộ 1 chạm.
+            App tự động ghép <strong>nghĩa tiếng Việt &amp; IPA</strong> từ kho offline 200k+ từ sẵn có trên máy bạn.
+          </div>
+          <button id="importTslSettingsBtn" class="btn btn-sm" type="button" style="width:100%;border-color:var(--accent);color:var(--accent);font-weight:600;">📘 Nạp file TSL 1.2 (tự ghép nghĩa offline)</button>
         </div>
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -1230,6 +1285,14 @@
     </div>
     <div class="form-group" style="margin-bottom:10px;">
       <label class="form-label" style="font-size:12px; margin-bottom:4px; display:block;">Nhãn gắn cho bộ từ (cách nhau bởi dấu phẩy)</label>
+      <div class="qp-preset-row">
+        <button type="button" class="qp-chip" data-qp-tag="ETS 2026">+ ETS 2026</button>
+        <button type="button" class="qp-chip" data-qp-tag="TSL 1.2">+ TSL 1.2</button>
+        <button type="button" class="qp-chip" data-qp-tag="TOEIC">+ TOEIC</button>
+        <select id="qpDayPresetSelect" class="form-input" style="width:auto;padding:4px 8px;font-size:11.5px;flex:1;min-width:150px;">
+          <option value="">Chọn nhanh chủ đề Day 01–30...</option>
+        </select>
+      </div>
       <input id="quickPasteTagsInput" class="form-input" type="text" value="ETS 2026" placeholder="Ví dụ: ETS 2026, Paraphrase">
     </div>
     <div class="form-group" style="margin-bottom:12px;">
@@ -2375,6 +2438,285 @@
     showToast(`Đã xóa ${targets.length.toLocaleString('vi-VN')} từ thuộc nhãn "${tag}"`);
   }
 
+  // === v3.9: TSL 1.2 Open-Licensed TOEIC Word List Importer & 30-Day Topic Roadmap ===
+  const TOEIC_30_DAYS = [
+    { day: 'Day 01', topic: 'Tuyển dụng' },
+    { day: 'Day 02', topic: 'Phép tắc - Quy định' },
+    { day: 'Day 03', topic: 'Công việc văn phòng 1' },
+    { day: 'Day 04', topic: 'Công việc văn phòng 2' },
+    { day: 'Day 05', topic: 'Công việc văn phòng 3' },
+    { day: 'Day 06', topic: 'Thời gian rảnh - Cộng đồng' },
+    { day: 'Day 07', topic: 'Marketing 1' },
+    { day: 'Day 08', topic: 'Marketing 2' },
+    { day: 'Day 09', topic: 'Kinh tế' },
+    { day: 'Day 10', topic: 'Mua sắm' },
+    { day: 'Day 11', topic: 'Phát triển sản phẩm' },
+    { day: 'Day 12', topic: 'Sản xuất' },
+    { day: 'Day 13', topic: 'Dịch vụ khách hàng' },
+    { day: 'Day 14', topic: 'Du lịch - Sân bay' },
+    { day: 'Day 15', topic: 'Hợp đồng' },
+    { day: 'Day 16', topic: 'Giao dịch' },
+    { day: 'Day 17', topic: 'Thương mại - Vận chuyển' },
+    { day: 'Day 18', topic: 'Nơi lưu trú - Nhà hàng' },
+    { day: 'Day 19', topic: 'Doanh thu' },
+    { day: 'Day 20', topic: 'Kế toán' },
+    { day: 'Day 21', topic: 'Xu hướng doanh nghiệp' },
+    { day: 'Day 22', topic: 'Hội họp' },
+    { day: 'Day 23', topic: 'Phúc lợi nhân viên' },
+    { day: 'Day 24', topic: 'Luân chuyển nhân sự' },
+    { day: 'Day 25', topic: 'Giao thông' },
+    { day: 'Day 26', topic: 'Ngân hàng' },
+    { day: 'Day 27', topic: 'Đầu tư' },
+    { day: 'Day 28', topic: 'Tòa nhà - Nhà' },
+    { day: 'Day 29', topic: 'Môi trường' },
+    { day: 'Day 30', topic: 'Sức khỏe' }
+  ];
+
+  const ROADMAP_STORAGE_KEY = 'toeic_30day_done';
+
+  function getRoadmapDoneSet() {
+    try {
+      const raw = localStorage.getItem(ROADMAP_STORAGE_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      return new Set(Array.isArray(arr) ? arr : []);
+    } catch {
+      return new Set();
+    }
+  }
+
+  function saveRoadmapDoneSet(doneSet) {
+    try {
+      localStorage.setItem(ROADMAP_STORAGE_KEY, JSON.stringify([...doneSet]));
+    } catch {}
+  }
+
+  function populateQpDaySelect() {
+    const sel = document.getElementById('qpDayPresetSelect');
+    if (!sel || sel.options.length > 1) return;
+    for (const item of TOEIC_30_DAYS) {
+      const opt = document.createElement('option');
+      opt.value = `TOEIC 30 Ngày, ${item.day}, ${item.topic}`;
+      opt.textContent = `${item.day}: ${item.topic}`;
+      sel.appendChild(opt);
+    }
+  }
+
+  function openQuickPasteWithTags(tagStr) {
+    const modal = document.getElementById('quickPasteModal');
+    const tagsInput = document.getElementById('quickPasteTagsInput');
+    if (!modal) return;
+    populateQpDaySelect();
+    if (tagsInput && tagStr) tagsInput.value = tagStr;
+    modal.classList.add('open');
+    setTimeout(() => document.getElementById('quickPasteTextarea')?.focus(), 80);
+  }
+
+  function renderToeicRoadmap() {
+    const grid = document.getElementById('toeicRoadmapGrid');
+    const badge = document.getElementById('roadmapProgressBadge');
+    const bar = document.getElementById('roadmapProgressBar');
+    const summary = document.getElementById('roadmapSummaryText');
+    if (!grid) return;
+
+    const doneSet = getRoadmapDoneSet();
+    const countMap = new Map();
+    let totalTaggedWords = 0;
+    for (const v of (state.vocab || [])) {
+      const tags = v.tags || [];
+      let matchedAny = false;
+      for (const t of tags) {
+        if (/^Day \d{2}$/i.test(t)) {
+          const key = 'Day ' + t.slice(-2);
+          countMap.set(key, (countMap.get(key) || 0) + 1);
+          matchedAny = true;
+        }
+      }
+      if (matchedAny) totalTaggedWords++;
+    }
+
+    const doneCount = doneSet.size;
+    const pct = Math.round((doneCount / TOEIC_30_DAYS.length) * 100);
+    if (badge) badge.textContent = `${doneCount}/30`;
+    if (bar) bar.style.width = `${pct}%`;
+    if (summary) summary.textContent = `Đã hoàn thành ${doneCount}/30 ngày (${pct}%) • ${totalTaggedWords.toLocaleString('vi-VN')} từ gắn nhãn Day.`;
+
+    grid.innerHTML = TOEIC_30_DAYS.map(item => {
+      const isDone = doneSet.has(item.day);
+      const cnt = countMap.get(item.day) || 0;
+      return `
+        <div class="roadmap-item${isDone ? ' done' : ''}" data-day="${escapeHtml(item.day)}">
+          <input class="roadmap-check" type="checkbox" data-check-day="${escapeHtml(item.day)}" ${isDone ? 'checked' : ''} aria-label="Hoàn thành ${escapeHtml(item.day)}">
+          <div class="roadmap-meta">
+            <div class="roadmap-day">${escapeHtml(item.day)} <span class="roadmap-count">· ${cnt} từ</span></div>
+            <div class="roadmap-topic" title="${escapeHtml(item.topic)}">${escapeHtml(item.topic)}</div>
+          </div>
+          <div class="roadmap-btns">
+            <button type="button" class="btn btn-sm" data-paste-day="${escapeHtml(item.day)}" data-paste-topic="${escapeHtml(item.topic)}">+ Dán</button>
+            <button type="button" class="btn btn-sm" data-filter-day="${escapeHtml(item.day)}">Lọc</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function parseTslFileToItems(text, fileName = '') {
+    const clean = String(text || '').replace(/^\uFEFF/, '').trim();
+    if (!clean) return [];
+    const lowerName = String(fileName || '').toLowerCase();
+    const rawItems = [];
+
+    if (lowerName.endsWith('.json') || clean.startsWith('{') || clean.startsWith('[')) {
+      const data = JSON.parse(clean);
+      const arr = Array.isArray(data) ? data : (Array.isArray(data.words) ? data.words : []);
+      arr.forEach((entry, idx) => {
+        if (typeof entry === 'string') {
+          rawItems.push({ word: entry.trim(), rank: idx + 1, explainEn: '' });
+        } else if (entry && (entry.word || entry.headword)) {
+          rawItems.push({
+            word: String(entry.word || entry.headword).trim(),
+            rank: Number(entry.rank || entry.sfi || idx + 1) || (idx + 1),
+            explainEn: String(entry.definition || entry.meaning || entry.en || '').trim()
+          });
+        }
+      });
+    } else if (clean.includes(',') && !clean.split(/\r?\n/)[0].includes('\t')) {
+      const rows = parseCsvRows(clean);
+      if (!rows.length) return [];
+      const first = rows[0].map(c => c.trim().toLowerCase());
+      const hasHeader = first.some(c => ['word', 'headword', 'tsl', 'term', 'lemma', 'rank', 'sfi', 'definition'].includes(c));
+      let wordIdx = 0;
+      let rankIdx = -1;
+      let defIdx = -1;
+      let startRow = 0;
+      if (hasHeader) {
+        startRow = 1;
+        wordIdx = first.findIndex(c => ['word', 'headword', 'tsl', 'term', 'lemma', 'english'].includes(c));
+        if (wordIdx < 0) wordIdx = 0;
+        rankIdx = first.findIndex(c => c.includes('rank'));
+        defIdx = first.findIndex(c => c.includes('def') || c.includes('meaning') || c.includes('explain'));
+      }
+      for (let i = startRow; i < rows.length; i++) {
+        const r = rows[i];
+        const w = (r[wordIdx] || '').trim();
+        if (!w) continue;
+        const rankNum = rankIdx >= 0 ? (parseInt(r[rankIdx], 10) || (i - startRow + 1)) : (i - startRow + 1);
+        const defText = defIdx >= 0 ? (r[defIdx] || '').trim() : '';
+        rawItems.push({ word: w, rank: rankNum, explainEn: defText });
+      }
+    } else {
+      const lines = clean.split(/\r?\n/);
+      lines.forEach((raw, idx) => {
+        const line = raw.trim();
+        if (!line) return;
+        const parts = line.split(/[\t;]+/).map(s => s.trim());
+        const w = parts[0];
+        if (!w || /^(word|headword|tsl|rank|term|lemma)$/i.test(w)) return;
+        const rankNum = /^\d+$/.test(parts[1] || '') ? parseInt(parts[1], 10) : (idx + 1);
+        const defText = (parts.length >= 2 && !/^\d+$/.test(parts[1])) ? parts[1] : (parts[2] || '');
+        rawItems.push({ word: w, rank: rankNum, explainEn: defText });
+      });
+    }
+
+    const seen = new Set();
+    const out = [];
+    for (const item of rawItems) {
+      const norm = item.word.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+      const key = norm.toLowerCase();
+      if (!key || key.length < 2 || seen.has(key)) continue;
+      if (/^(word|headword|tsl|english|rank|sfi|term|lemma)$/i.test(key)) continue;
+      if (!/[a-z]/i.test(key)) continue;
+      seen.add(key);
+      out.push({
+        displayWord: norm,
+        word: key,
+        rank: item.rank || (out.length + 1),
+        explainEn: item.explainEn || ''
+      });
+    }
+    return out;
+  }
+
+  async function buildAndMergeTslItems(items) {
+    if (!items.length) return { added: 0, updated: 0, matchedVi: 0 };
+    const now = Date.now();
+    const hasRankSpread = items.length >= 500;
+    const records = [];
+    let matchedVi = 0;
+
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      let off = await idbGet('offline_en_vi', it.word);
+      if (!off) {
+        const form = await idbGet('offline_forms', it.word);
+        if (form?.lemma) off = await idbGet('offline_en_vi', form.lemma);
+      }
+      let ipaUs = '';
+      let posVi = 'Từ vựng';
+      let mainMeaningVi = '';
+      if (off) {
+        if (off.ipa) ipaUs = off.ipa;
+        const firstM = off.meanings?.[0];
+        const firstDef = firstM?.definitions?.[0];
+        if (firstDef?.vi) {
+          mainMeaningVi = firstDef.vi;
+          matchedVi++;
+        }
+        if (firstM?.pos_vi) posVi = firstM.pos_vi;
+      }
+
+      const tags = ['TOEIC', 'TSL 1.2'];
+      if (hasRankSpread) {
+        if (it.rank <= 400) tags.push('TSL Top 400');
+        else if (it.rank <= 800) tags.push('TSL 401-800');
+        else tags.push('TSL 801-1250');
+      }
+
+      records.push({
+        word: it.word,
+        displayWord: it.displayWord,
+        ipaUs,
+        ipaUk: '',
+        audioUs: '',
+        audioUk: '',
+        imageUrl: '',
+        cefr: '',
+        posVi,
+        mainMeaningVi,
+        explainEn: it.explainEn || '',
+        exampleEn: '',
+        exampleVi: '',
+        colloc: '',
+        tags,
+        srs: { interval: 0, ease: 2.5, reps: 0, due: now, lastReviewed: 0 },
+        createdAt: now
+      });
+
+      if (i > 0 && i % 200 === 0) await yieldToUI();
+    }
+
+    const { added, updated } = await mergeToeicRecordsToVocab(records);
+    return { added, updated, matchedVi };
+  }
+
+  async function importTslFile(file) {
+    if (!file) return;
+    try {
+      showToast('Đang đọc file TSL 1.2 và ghép nghĩa từ kho offline...');
+      const text = await file.text();
+      const items = parseTslFileToItems(text, file.name);
+      if (!items.length) {
+        showToast('Không đọc được từ nào trong file TSL 1.2.');
+        return;
+      }
+      const { added, updated, matchedVi } = await buildAndMergeTslItems(items);
+      await updateCacheStats();
+      showToast(`Đã nạp TSL 1.2: +${added.toLocaleString('vi-VN')} mới, cập nhật ${updated.toLocaleString('vi-VN')} • ghép nghĩa offline: ${matchedVi.toLocaleString('vi-VN')}/${items.length.toLocaleString('vi-VN')} từ!`);
+    } catch (err) {
+      console.error(err);
+      showToast('Lỗi khi nạp TSL 1.2: ' + (err?.message || 'Không rõ'));
+    }
+  }
+
   function parseJsonDict(text, direction) {
     const data = JSON.parse(text);
     const entries = [];
@@ -2775,6 +3117,23 @@
         }
       } else {
         summary.push('⏭ Bỏ qua toeic-600.csv (chưa thấy trên repo)');
+      }
+
+      // Optional: TSL 1.2 (1,250 TOEIC words, CC BY-SA 4.0) auto-matched against offline_en_vi
+      txt.textContent = 'Đang kiểm tra bộ từ mở TSL 1.2 (data/tsl-1.2.csv)...';
+      await yieldToUI();
+      const tslHit = await tryFetchDictFile(['./data/tsl-1.2.csv', './data/TSL_12_stats.csv', './data/tsl-1.2.txt', './data/tsl.json', './tsl-1.2.csv']);
+      if (tslHit) {
+        const tslItems = parseTslFileToItems(tslHit.text, tslHit.url || 'tsl-1.2.csv');
+        if (tslItems.length > 0) {
+          foundAny = true;
+          txt.textContent = `Đang ghép nghĩa offline cho ${tslItems.length.toLocaleString('vi-VN')} từ TSL 1.2...`;
+          await yieldToUI();
+          const { added, updated, matchedVi } = await buildAndMergeTslItems(tslItems);
+          summary.push(`✅ TSL 1.2: +${added.toLocaleString('vi-VN')} từ mới${updated ? ` (cập nhật ${updated.toLocaleString('vi-VN')})` : ''} • ghép nghĩa: ${matchedVi.toLocaleString('vi-VN')}/${tslItems.length.toLocaleString('vi-VN')}`);
+        }
+      } else {
+        summary.push('⏭ Bỏ qua tsl-1.2.csv (chưa thấy trên repo)');
       }
 
       bar.style.width = '100%';
@@ -4089,6 +4448,7 @@ Hãy liệt kê 4 đến 6 từ/cụm từ tiếng Anh tương ứng chính xác
   }
 
   function renderVocabTab() {
+    renderToeicRoadmap();
     document.getElementById('vocabCount').textContent = state.vocab.length;
     const tags = getAllTags();
     const filterEl = document.getElementById('vocabTagFilters');
@@ -4630,6 +4990,80 @@ Hãy liệt kê 4 đến 6 từ/cụm từ tiếng Anh tương ứng chính xác
     const cancelQP = document.getElementById('cancelQuickPasteBtn');
     const submitQP = document.getElementById('submitQuickPasteBtn');
     const qpModal = document.getElementById('quickPasteModal');
+    // TSL 1.2 import buttons (Sổ từ & Cài đặt)
+    const tslFileInput = document.getElementById('importTslFileInput');
+    document.getElementById('importTslVocabBtn')?.addEventListener('click', () => tslFileInput?.click());
+    document.getElementById('importTslSettingsBtn')?.addEventListener('click', () => tslFileInput?.click());
+    tslFileInput?.addEventListener('change', async (e) => {
+      const f = e.target.files?.[0];
+      if (f) await importTslFile(f);
+      e.target.value = '';
+    });
+
+    // 30-Day TOEIC Roadmap interactions
+    const roadmapCard = document.getElementById('toeicRoadmapCard');
+    const roadmapHeader = document.getElementById('toeicRoadmapHeader');
+    roadmapHeader?.addEventListener('click', () => {
+      const isOpen = roadmapCard.classList.toggle('open');
+      roadmapHeader.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+    });
+    document.getElementById('resetRoadmapBtn')?.addEventListener('click', () => {
+      showConfirm(
+        'Đặt lại tiến độ 30 ngày',
+        'Xóa toàn bộ dấu tích hoàn thành Day 01–30? (Không xóa từ vựng trong Sổ từ)',
+        () => {
+          saveRoadmapDoneSet(new Set());
+          renderToeicRoadmap();
+          showToast('Đã đặt lại tiến độ 30 ngày.');
+        }
+      );
+    });
+    const roadmapGrid = document.getElementById('toeicRoadmapGrid');
+    roadmapGrid?.addEventListener('change', (e) => {
+      const chk = e.target.closest('input[data-check-day]');
+      if (!chk) return;
+      const day = chk.getAttribute('data-check-day');
+      const done = getRoadmapDoneSet();
+      if (chk.checked) done.add(day);
+      else done.delete(day);
+      saveRoadmapDoneSet(done);
+      renderToeicRoadmap();
+    });
+    roadmapGrid?.addEventListener('click', (e) => {
+      const pasteBtn = e.target.closest('button[data-paste-day]');
+      if (pasteBtn) {
+        const day = pasteBtn.getAttribute('data-paste-day');
+        const topic = pasteBtn.getAttribute('data-paste-topic');
+        openQuickPasteWithTags(`TOEIC 30 Ngày, ${day}, ${topic}`);
+        return;
+      }
+      const filterBtn = e.target.closest('button[data-filter-day]');
+      if (filterBtn) {
+        const day = filterBtn.getAttribute('data-filter-day');
+        state.vocabFilterTag = day;
+        state.vocabVisibleCount = 50;
+        renderVocabTab();
+        document.getElementById('vocabListCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    });
+
+    // Quick Paste preset tag chips & Day dropdown
+    populateQpDaySelect();
+    document.querySelectorAll('.qp-chip[data-qp-tag]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const inp = document.getElementById('quickPasteTagsInput');
+        if (!inp) return;
+        const addTag = btn.getAttribute('data-qp-tag');
+        const cur = inp.value.split(',').map(s => s.trim()).filter(Boolean);
+        if (!cur.includes(addTag)) cur.push(addTag);
+        inp.value = cur.join(', ');
+      });
+    });
+    document.getElementById('qpDayPresetSelect')?.addEventListener('change', (e) => {
+      const inp = document.getElementById('quickPasteTagsInput');
+      if (inp && e.target.value) inp.value = e.target.value;
+    });
+
     if (openQP && qpModal) {
       openQP.addEventListener('click', () => qpModal.classList.add('open'));
       closeQP?.addEventListener('click', () => qpModal.classList.remove('open'));
