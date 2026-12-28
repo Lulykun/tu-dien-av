@@ -690,7 +690,7 @@
       background: var(--surface);
       border-top: 1px solid var(--border);
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      grid-template-columns: repeat(5, 1fr);
       padding-bottom: var(--safe-bottom);
       backdrop-filter: blur(12px);
       -webkit-backdrop-filter: blur(12px);
@@ -704,13 +704,144 @@
       flex-direction: column;
       align-items: center;
       gap: 3px;
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 600;
       cursor: pointer;
+      white-space: nowrap;
     }
     .nav-btn.active { color: var(--primary-text); }
     .nav-icon { font-size: 20px; line-height: 1; }
 
+
+    /* Irregular Verbs Tab (v4.4) */
+    .irreg-toolbar {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+    .irreg-search {
+      flex: 1 1 200px;
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--surface);
+      color: var(--text);
+      font-size: 15px;
+      outline: none;
+    }
+    .irreg-search:focus { border-color: var(--primary); }
+    .irreg-chips {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+      margin-bottom: 10px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .irreg-chip {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-2);
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .irreg-chip.active {
+      background: #0f766e;
+      border-color: #0f766e;
+      color: #fff;
+    }
+    .irreg-table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: var(--surface);
+      -webkit-overflow-scrolling: touch;
+    }
+    .irreg-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+      table-layout: fixed;
+    }
+    .irreg-table thead th {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      background: #0f766e;
+      color: #fff;
+      font-weight: 700;
+      text-align: left;
+      padding: 9px 7px;
+      font-size: 12px;
+    }
+    .irreg-table tbody tr {
+      border-top: 1px solid var(--border);
+    }
+    .irreg-table tbody tr:nth-child(even) {
+      background: rgba(15, 118, 110, 0.035);
+    }
+    .irreg-table td {
+      padding: 8px 7px;
+      vertical-align: top;
+      word-break: break-word;
+      line-height: 1.35;
+    }
+    .irreg-form-btn {
+      display: inline-block;
+      border: none;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      padding: 0;
+      margin: 0;
+      text-align: left;
+      cursor: pointer;
+      border-radius: 6px;
+    }
+    .irreg-form-btn:active {
+      background: rgba(15, 118, 110, 0.14);
+    }
+    .irreg-v1 {
+      font-weight: 700;
+      color: var(--primary-text);
+    }
+    .irreg-ipa {
+      display: block;
+      font-size: 10.5px;
+      color: var(--text-3);
+      font-weight: 400;
+    }
+    .irreg-badge {
+      display: inline-block;
+      font-size: 9.5px;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 999px;
+      margin-left: 4px;
+      background: rgba(15, 118, 110, 0.12);
+      color: #0f766e;
+      vertical-align: middle;
+    }
+    .irreg-vi {
+      color: var(--text);
+      font-size: 12.5px;
+    }
+    .irreg-lookup-mini {
+      border: none;
+      background: transparent;
+      color: var(--text-3);
+      font-size: 12px;
+      cursor: pointer;
+      padding: 0 2px;
+      margin-left: 3px;
+    }
     /* Modal & Toast */
     .modal-backdrop {
       position: fixed;
@@ -976,7 +1107,7 @@
   <div class="header-top">
     <div class="brand">
       <span class="brand-badge">A↔V</span>
-      <span>Từ Điển Cá Nhân <small style="font-size:11px;font-weight:700;color:var(--accent);background:var(--accent-light);padding:2px 6px;border-radius:6px;vertical-align:middle;">v4.3</small></span>
+      <span>Từ Điển Cá Nhân <small style="font-size:11px;font-weight:700;color:var(--accent);background:var(--accent-light);padding:2px 6px;border-radius:6px;vertical-align:middle;">v4.4</small></span>
     </div>
     <div id="netStatus" class="net-status">
       <span class="net-dot"></span>
@@ -1241,6 +1372,46 @@
       <button id="clearCacheBtn" class="btn btn-danger btn-sm" type="button">Xóa bộ nhớ đệm tra cứu</button>
     </div>
   </section>
+  <section id="tab-irregular" class="tab-view" aria-label="Bảng động từ bất quy tắc">
+    <div class="card" style="padding:14px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+        <div>
+          <strong style="font-size:16px;">🔁 Bảng Động từ bất quy tắc</strong>
+          <div class="muted" style="font-size:12px;" id="irregCountLabel">221 động từ • Chạm vào từng thể V1/V2/V3 để nghe phát âm</div>
+        </div>
+        <button id="irregSyncToVocabBtn" class="btn btn-sm" type="button" style="border-color:#0f766e; color:#0f766e; font-weight:600;">📥 Nạp vào Sổ từ</button>
+      </div>
+
+      <div class="irreg-toolbar">
+        <input id="irregSearchInput" class="irreg-search" type="search" placeholder="Tìm V1, V2, V3 hoặc nghĩa Việt (vd: began, gone, bắt đầu)..." autocomplete="off" />
+      </div>
+
+      <div class="irreg-chips" id="irregFilterChips">
+        <button class="irreg-chip active" data-pattern="ALL" type="button">Tất cả (221)</button>
+        <button class="irreg-chip" data-pattern="AAA" type="button">AAA (giống nhau)</button>
+        <button class="irreg-chip" data-pattern="ABB" type="button">ABB (V2 = V3)</button>
+        <button class="irreg-chip" data-pattern="ABA" type="button">ABA (V1 = V3)</button>
+        <button class="irreg-chip" data-pattern="ABC" type="button">ABC (3 thể khác)</button>
+      </div>
+
+      <div class="irreg-table-wrap">
+        <table class="irreg-table">
+          <thead>
+            <tr>
+              <th style="width:24%;">V1</th>
+              <th style="width:25%;">V2</th>
+              <th style="width:26%;">V3</th>
+              <th style="width:25%;">Nghĩa</th>
+            </tr>
+          </thead>
+          <tbody id="irregTableBody"></tbody>
+        </table>
+      </div>
+      <div id="irregEmptyState" class="empty-state" style="display:none; padding:22px 10px;">
+        Không tìm thấy động từ nào khớp từ khóa.
+      </div>
+    </div>
+  </section>
 </main>
 
 <nav class="bottom-nav" aria-label="Điều hướng chính">
@@ -1255,6 +1426,10 @@
   <button class="nav-btn" data-tab="flashcard" type="button">
     <span class="nav-icon">🗂️</span>
     <span>Flashcard</span>
+  </button>
+  <button class="nav-btn" data-tab="irregular" type="button">
+    <span class="nav-icon">🔁</span>
+    <span>Bất quy tắc</span>
   </button>
   <button class="nav-btn" data-tab="settings" type="button">
     <span class="nav-icon">⚙️</span>
@@ -5522,6 +5697,162 @@ Hãy liệt kê 4 đến 6 từ/cụm từ tiếng Anh tương ứng chính xác
     if (homeEl) homeEl.textContent = enCount.toLocaleString('vi-VN');
   }
 
+
+  // ==============================
+  // 12B. DEDICATED IRREGULAR VERBS TABLE (v4.4)
+  // ==============================
+  function stripViAccents(str) {
+    return String(str || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd')
+      .replace(/Đ/g, 'D')
+      .toLowerCase();
+  }
+
+  function primaryVerbToken(form) {
+    return String(form || '')
+      .replace(/\/[^/]*\//g, ' ')
+      .split(/[\/|;,]/)[0]
+      .trim()
+      .toLowerCase();
+  }
+
+  function classifyIrregularPattern(v1, v2, v3) {
+    const a = primaryVerbToken(v1);
+    const b = primaryVerbToken(v2);
+    const c = primaryVerbToken(v3);
+    if (a && a === b && b === c) return 'AAA';
+    if (b && b === c && a !== b) return 'ABB';
+    if (a && a === c && a !== b) return 'ABA';
+    return 'ABC';
+  }
+
+  function speakIrregularForm(form) {
+    const clean = String(form || '')
+      .replace(/\/[^/]*\//g, ' ')
+      .split(/[|;,]/)[0]
+      .split('/')[0]
+      .trim();
+    if (clean) speakText(clean, 'en-US');
+  }
+
+  const irregState = { query: '', pattern: 'ALL', initialized: false };
+
+  function initIrregularCounts() {
+    if (irregState.initialized || typeof IRREGULAR_VERBS_PACK === 'undefined') return;
+    irregState.initialized = true;
+    const counts = { ALL: IRREGULAR_VERBS_PACK.length, AAA: 0, ABB: 0, ABA: 0, ABC: 0 };
+    for (const [v1, v2, v3] of IRREGULAR_VERBS_PACK) {
+      counts[classifyIrregularPattern(v1, v2, v3)]++;
+    }
+    const labels = {
+      ALL: `Tất cả (${counts.ALL})`,
+      AAA: `AAA (${counts.AAA})`,
+      ABB: `ABB (${counts.ABB})`,
+      ABA: `ABA (${counts.ABA})`,
+      ABC: `ABC (${counts.ABC})`
+    };
+    document.querySelectorAll('#irregFilterChips .irreg-chip').forEach(btn => {
+      const p = btn.dataset.pattern;
+      if (labels[p]) btn.textContent = labels[p];
+    });
+  }
+
+  function renderIrregularTable() {
+    const tbody = document.getElementById('irregTableBody');
+    const emptyEl = document.getElementById('irregEmptyState');
+    const countLabel = document.getElementById('irregCountLabel');
+    if (!tbody || typeof IRREGULAR_VERBS_PACK === 'undefined') return;
+    initIrregularCounts();
+
+    const qRaw = irregState.query.trim().toLowerCase();
+    const qNorm = stripViAccents(qRaw);
+    const pat = irregState.pattern;
+
+    const filtered = IRREGULAR_VERBS_PACK.filter(([v1, v2, v3, vi]) => {
+      if (pat !== 'ALL' && classifyIrregularPattern(v1, v2, v3) !== pat) return false;
+      if (!qRaw) return true;
+      const hay = `${v1} ${v2} ${v3} ${vi}`.toLowerCase();
+      if (hay.includes(qRaw)) return true;
+      return stripViAccents(hay).includes(qNorm);
+    });
+
+    if (countLabel) {
+      countLabel.textContent = `Hiển thị ${filtered.length}/${IRREGULAR_VERBS_PACK.length} động từ • Chạm V1/V2/V3 để nghe đọc`;
+    }
+
+    if (filtered.length === 0) {
+      tbody.innerHTML = '';
+      if (emptyEl) emptyEl.style.display = 'block';
+      return;
+    }
+    if (emptyEl) emptyEl.style.display = 'none';
+
+    tbody.innerHTML = filtered.map(([v1, v2, v3, vi, ipa]) => {
+      const p = classifyIrregularPattern(v1, v2, v3);
+      return `<tr>
+        <td>
+          <button type="button" class="irreg-form-btn irreg-v1 js-irreg-speak" data-form="${escapeHtml(v1)}" title="Nghe đọc ${escapeHtml(v1)}">${escapeHtml(v1)}</button>
+          <button type="button" class="irreg-lookup-mini js-irreg-lookup" data-word="${escapeHtml(v1)}" title="Tra từ ${escapeHtml(v1)}">↗</button>
+          ${ipa ? `<span class="irreg-ipa">${escapeHtml(ipa)}</span>` : ''}
+          <span class="irreg-badge">${p}</span>
+        </td>
+        <td><button type="button" class="irreg-form-btn js-irreg-speak" data-form="${escapeHtml(v2)}" title="Nghe đọc V2">${escapeHtml(v2)}</button></td>
+        <td><button type="button" class="irreg-form-btn js-irreg-speak" data-form="${escapeHtml(v3)}" title="Nghe đọc V3">${escapeHtml(v3)}</button></td>
+        <td class="irreg-vi">${escapeHtml(vi)}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  function wireIrregularEvents() {
+    const searchEl = document.getElementById('irregSearchInput');
+    let timer = null;
+    searchEl?.addEventListener('input', () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        irregState.query = searchEl.value || '';
+        renderIrregularTable();
+      }, 100);
+    });
+
+    document.getElementById('irregFilterChips')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('.irreg-chip');
+      if (!btn) return;
+      irregState.pattern = btn.dataset.pattern || 'ALL';
+      document.querySelectorAll('#irregFilterChips .irreg-chip').forEach(c => {
+        c.classList.toggle('active', c === btn);
+      });
+      renderIrregularTable();
+    });
+
+    document.getElementById('irregTableBody')?.addEventListener('click', (e) => {
+      const speakBtn = e.target.closest('.js-irreg-speak');
+      if (speakBtn) {
+        speakIrregularForm(speakBtn.dataset.form || '');
+        return;
+      }
+      const lookupBtn = e.target.closest('.js-irreg-lookup');
+      if (lookupBtn) {
+        const w = lookupBtn.dataset.word || '';
+        if (!w) return;
+        switchTab('lookup');
+        const input = document.getElementById('searchInput');
+        if (input) input.value = w;
+        if (typeof performSearch === 'function') performSearch(w);
+        else if (typeof lookupWord === 'function') lookupWord(w);
+      }
+    });
+
+    document.getElementById('irregSyncToVocabBtn')?.addEventListener('click', () => {
+      showConfirm(
+        'Nạp bảng Động từ bất quy tắc vào Sổ từ',
+        `Thêm <strong>${IRREGULAR_VERBS_PACK.length} động từ bất quy tắc</strong> vào Sổ từ &amp; Flashcard với nhãn <strong>Bất quy tắc, V1-V2-V3</strong>?<br><span style="font-size:12px;color:var(--muted);">Từ đã có sẵn sẽ được gộp nhãn, không bị trùng lặp.</span>`,
+        () => importIrregularVerbsPack()
+      );
+    });
+  }
+
   // ==============================
   // 13. NAVIGATION & EVENTS
   // ==============================
@@ -5534,6 +5865,7 @@ Hãy liệt kê 4 đến 6 từ/cụm từ tiếng Anh tương ứng chính xác
     });
     document.getElementById('searchHeaderWrap').style.display = tabName === 'lookup' ? 'block' : 'none';
     if (tabName === 'flashcard') updateFlashcardStats();
+    if (tabName === 'irregular') renderIrregularTable();
     if (tabName === 'settings') updateCacheStats();
   }
 
@@ -5762,6 +6094,8 @@ Hãy liệt kê 4 đến 6 từ/cụm từ tiếng Anh tương ứng chính xác
         () => importOxford3000Pack()
       );
     });
+
+    wireIrregularEvents();
 
     document.getElementById('loadIrregularVerbsPackBtn')?.addEventListener('click', () => {
       showConfirm(
