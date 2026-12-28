@@ -955,6 +955,17 @@
 .tsl-box-title { font-size: 13px; font-weight: 700; margin-bottom: 4px; }
 .tsl-box-sub { font-size: 11.5px; color: var(--text-muted); line-height: 1.45; margin-bottom: 8px; }
 .tsl-box-sub a { color: var(--primary-text, var(--primary)); font-weight: 600; text-decoration: none; }
+
+/* === v4.0: Smart Multi-Format Importer (Image / DOCX / Excel / PDF) & ETS 2027 === */
+.si-drop { border: 2px dashed var(--border); border-radius: 12px; padding: 14px; text-align: center; cursor: pointer; background: var(--bg-soft, rgba(127,127,127,0.05)); transition: border-color .15s; }
+.si-drop:hover, .si-drop.dragover { border-color: var(--primary); }
+.si-status { margin-top: 10px; font-size: 12.5px; line-height: 1.45; padding: 9px 11px; border-radius: 9px; background: var(--bg-soft, rgba(127,127,127,0.07)); display: none; }
+.si-preview-wrap { margin-top: 12px; max-height: 290px; overflow-y: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--border); border-radius: 10px; }
+.si-row { display: grid; grid-template-columns: 24px 1fr 1fr; gap: 6px; padding: 7px 8px; border-bottom: 1px solid var(--border); align-items: center; }
+.si-row:last-child { border-bottom: none; }
+.si-row input[type="text"] { width: 100%; padding: 5px 7px; font-size: 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--card-bg); color: var(--text); }
+.si-badge-row { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin-top: 6px; }
+.si-badge { font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: var(--card-bg); border: 1px solid var(--border); color: var(--text-muted); }
 </style>
 </head>
 <body>
@@ -965,7 +976,7 @@
   <div class="header-top">
     <div class="brand">
       <span class="brand-badge">A↔V</span>
-      <span>Từ Điển Cá Nhân <small style="font-size:11px;font-weight:700;color:var(--accent);background:var(--accent-light);padding:2px 6px;border-radius:6px;vertical-align:middle;">v3.9</small></span>
+      <span>Từ Điển Cá Nhân <small style="font-size:11px;font-weight:700;color:var(--accent);background:var(--accent-light);padding:2px 6px;border-radius:6px;vertical-align:middle;">v4.0</small></span>
     </div>
     <div id="netStatus" class="net-status">
       <span class="net-dot"></span>
@@ -1018,6 +1029,8 @@
       <div class="card-title" style="flex-wrap:wrap; gap:8px;">
         <span>Sổ từ vựng (<span id="vocabCount">0</span>)</span>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button id="openSmartImportBtn" class="btn btn-sm" type="button" style="border-color:#0d9488; color:#0d9488; font-weight:600;">📎 Nhập Ảnh/Docx/Excel/PDF</button>
+          <button id="loadEts2027PackBtn" class="btn btn-sm" type="button" style="border-color:#d97706; color:#b45309; font-weight:600;">⚡ Nạp ETS 2027 (160 cụm)</button>
           <button id="openQuickPasteBtn" class="btn btn-sm" type="button" style="border-color:var(--primary); color:var(--primary-text);">📋 Dán nhanh (ETS)</button>
           <button id="importToeicCsvBtn" class="btn btn-primary btn-sm" type="button">📥 Nạp CSV TOEIC</button>
           <button id="importTslVocabBtn" class="btn btn-sm" type="button" style="border-color:var(--accent); color:var(--accent);">📘 Nạp TSL 1.2</button>
@@ -1268,6 +1281,49 @@
     <div style="display:flex; gap:8px; justify-content:flex-end;">
       <button id="removeVocabBtn" class="btn btn-danger" type="button" style="display:none;">Xóa khỏi sổ</button>
       <button id="confirmSaveVocabBtn" class="btn btn-primary" type="button">Lưu vào sổ</button>
+    </div>
+  </div>
+</div>
+
+<!-- Smart Multi-Format Importer Modal (Image / DOCX / Excel / PDF) -->
+<div id="smartImportModal" class="modal-backdrop" role="dialog" aria-modal="true">
+  <div class="modal-box" style="max-width:540px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+      <strong style="font-size:16px;">📎 Phân tích &amp; nhập từ (Ảnh / DOCX / Excel / PDF)</strong>
+      <button id="closeSmartImportBtn" class="icon-btn" type="button" aria-label="Đóng">✕</button>
+    </div>
+    <div id="siDropZone" class="si-drop" role="button" tabindex="0">
+      <div style="font-size:13.5px; font-weight:700;">Chạm để chọn file (hoặc kéo thả vào đây)</div>
+      <div class="muted" style="font-size:11.5px; margin-top:3px;">Hỗ trợ chọn nhiều ảnh cùng lúc • Tự ghép phiên âm &amp; nghĩa offline còn thiếu</div>
+      <div class="si-badge-row">
+        <span class="si-badge">JPG / PNG / WebP</span>
+        <span class="si-badge">DOCX (offline)</span>
+        <span class="si-badge">XLSX / CSV (offline)</span>
+        <span class="si-badge">PDF (text &amp; scan)</span>
+      </div>
+      <input id="siFileInput" type="file" multiple style="display:none;">
+    </div>
+    <div class="form-group" style="margin-top:10px; margin-bottom:8px;">
+      <label class="form-label" for="siTagsInput" style="font-size:12px;">Nhãn gắn cho các từ vừa trích xuất (phân cách bằng dấu phẩy)</label>
+      <input id="siTagsInput" class="form-input" type="text" value="TOEIC, Nhập file" placeholder="Ví dụ: TOEIC, ETS 2027, LC Test 1">
+    </div>
+    <div style="display:flex; align-items:center; gap:8px; font-size:11.5px; margin-bottom:4px;">
+      <input id="siPreferAiPdf" type="checkbox" style="width:16px;height:16px;accent-color:var(--primary);">
+      <label for="siPreferAiPdf" class="muted">Ưu tiên Gemini AI khi đọc PDF scan (cần Gemini API Key trong Cài đặt)</label>
+    </div>
+    <div id="siStatus" class="si-status"></div>
+    <div id="siPreviewWrap" class="si-preview-wrap" style="display:none;">
+      <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 8px; border-bottom:1px solid var(--border); font-size:11.5px; background:var(--bg-soft,rgba(127,127,127,0.06));">
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;">
+          <input id="siToggleAll" type="checkbox" checked> Chọn tất cả (<span id="siCountText">0</span>)
+        </label>
+        <span class="muted">Sửa trực tiếp nếu cần</span>
+      </div>
+      <div id="siPreviewList"></div>
+    </div>
+    <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:12px;">
+      <button id="cancelSmartImportBtn" class="btn" type="button">Đóng</button>
+      <button id="confirmSmartImportBtn" class="btn btn-primary" type="button" disabled>Nạp vào Sổ từ</button>
     </div>
   </div>
 </div>
@@ -2436,6 +2492,504 @@
     state.vocabVisibleCount = 50;
     await loadVocab();
     showToast(`Đã xóa ${targets.length.toLocaleString('vi-VN')} từ thuộc nhãn "${tag}"`);
+  }
+
+  // === v4.0: ETS 2027 Embedded Pack (Helen TOEIC, 160 entries) & Smart File Extractor ===
+  const ETS_2027_PACK = [["Sweep the floor", "Quét sàn", "LC Test 1"], ["Examine the documents", "Kiểm tra tài liệu", "LC Test 1"], ["Lounge on a sofa", "Ngồi thư giãn trên ghế sofa", "LC Test 1"], ["Building exterior", "Mặt ngoài tòa nhà", "LC Test 1"], ["Office furniture", "Nội thất văn phòng", "LC Test 1"], ["Storage shed", "Nhà kho nhỏ", "LC Test 1"], ["Check in luggage", "Ký gửi hành lý", "LC Test 1"], ["Safety barrier", "Rào chắn an toàn", "LC Test 1"], ["Climb the stairway", "Đi lên cầu thang", "LC Test 1"], ["Sign a contract", "Ký hợp đồng", "LC Test 1"], ["Office supplies", "Vật tư văn phòng", "LC Test 1"], ["Expand the business", "Mở rộng kinh doanh", "LC Test 1"], ["Main entrance", "Lối vào chính", "LC Test 1"], ["Research laboratory", "Phòng thí nghiệm nghiên cứu", "LC Test 1"], ["Office equipment", "Thiết bị văn phòng", "LC Test 1"], ["Shipping costs", "Chi phí vận chuyển", "LC Test 1"], ["Leftover food", "Thức ăn còn thừa", "LC Test 1"], ["Storage space", "Không gian lưu trữ", "LC Test 1"], ["Use up the supplies", "Dùng hết vật tư", "LC Test 1"], ["Employee directory", "Danh bạ nhân viên", "LC Test 1"], ["Keep track of expenses", "Theo dõi chi phí", "LC Test 1"], ["Product assembly", "Lắp ráp sản phẩm", "LC Test 1"], ["Daily commuter", "Người đi làm hằng ngày", "LC Test 1"], ["Distribute a handout", "Phát tài liệu", "LC Test 1"], ["Revise the proposal", "Sửa đổi đề xuất", "LC Test 1"], ["Sort the mail", "Phân loại thư", "LC Test 1"], ["Finalize the schedule", "Chốt lịch trình", "LC Test 1"], ["Annual budget", "Ngân sách hằng năm", "LC Test 1"], ["Postpone the meeting", "Hoãn cuộc họp", "LC Test 1"], ["Order status", "Tình trạng đơn hàng", "LC Test 1"], ["Take inventory of goods", "Kiểm kê hàng hóa", "LC Test 1"], ["Display merchandise", "Trưng bày hàng hóa", "LC Test 1"], ["Transfer to another branch", "Chuyển công tác sang chi nhánh khác", "LC Test 1"], ["Commercial property", "Bất động sản thương mại", "LC Test 1"], ["Meeting agenda", "Chương trình họp", "LC Test 1"], ["Recruit new employees", "Tuyển nhân viên mới", "LC Test 1"], ["Conference attendee", "Người tham dự hội nghị", "LC Test 1"], ["Draft a contract", "Soạn thảo hợp đồng", "LC Test 1"], ["Employee morale", "Tinh thần nhân viên", "LC Test 1"], ["Potential customers", "Khách hàng tiềm năng", "LC Test 1"], ["Browse the catalog", "Xem qua danh mục", "LC Test 2"], ["Store aisle", "Lối đi trong cửa hàng", "LC Test 2"], ["Fresh ingredients", "Nguyên liệu tươi", "LC Test 2"], ["Casual clothing", "Quần áo thường ngày", "LC Test 2"], ["Measure the dimensions", "Đo kích thước", "LC Test 2"], ["Distribution warehouse", "Kho phân phối", "LC Test 2"], ["Routine maintenance", "Bảo trì định kỳ", "LC Test 2"], ["Submit a proposal", "Nộp đề xuất", "LC Test 2"], ["In disrepair", "Trong tình trạng hư hỏng", "LC Test 2"], ["Potential client", "Khách hàng tiềm năng", "LC Test 2"], ["Job application", "Đơn xin việc", "LC Test 2"], ["Feature local products", "Giới thiệu nổi bật sản phẩm địa phương", "LC Test 2"], ["Reserve a table", "Đặt bàn trước", "LC Test 2"], ["Travel insurance", "Bảo hiểm du lịch", "LC Test 2"], ["Annual report", "Báo cáo thường niên", "LC Test 2"], ["Bank account", "Tài khoản ngân hàng", "LC Test 2"], ["Buy in bulk", "Mua với số lượng lớn", "LC Test 2"], ["Product launch", "Buổi ra mắt sản phẩm", "LC Test 2"], ["Interactive workshop", "Hội thảo tương tác", "LC Test 2"], ["Conduct a poll", "Tiến hành khảo sát", "LC Test 2"], ["Prompt response", "Phản hồi nhanh chóng", "LC Test 2"], ["Analyze sales data", "Phân tích dữ liệu bán hàng", "LC Test 2"], ["Promote a new product", "Quảng bá sản phẩm mới", "LC Test 2"], ["Evaluate employee performance", "Đánh giá hiệu suất nhân viên", "LC Test 2"], ["Marketing strategy", "Chiến lược tiếp thị", "LC Test 2"], ["Intensive training", "Đào tạo chuyên sâu", "LC Test 2"], ["Follow-up email", "Email trao đổi tiếp theo", "LC Test 2"], ["Sales representative", "Đại diện bán hàng", "LC Test 2"], ["Smooth transition", "Chuyển đổi suôn sẻ", "LC Test 2"], ["Compatible with software", "Tương thích với phần mềm", "LC Test 2"], ["Estimate the cost", "Ước tính chi phí", "LC Test 2"], ["Upcoming event", "Sự kiện sắp tới", "LC Test 2"], ["Verify an address", "Xác minh địa chỉ", "LC Test 2"], ["Local vendor", "Nhà cung cấp địa phương", "LC Test 2"], ["Practical solution", "Giải pháp thiết thực", "LC Test 2"], ["Recline the seat", "Ngả ghế ra sau", "LC Test 2"], ["Install properly", "Lắp đặt đúng cách", "LC Test 2"], ["Out-of-order elevator", "Thang máy bị hỏng", "LC Test 2"], ["Items in stock", "Các mặt hàng còn hàng", "LC Test 2"], ["Serve refreshments", "Phục vụ đồ ăn nhẹ và thức uống", "LC Test 2"], ["Display merchandise", "Trưng bày hàng hóa", "RC Test 1"], ["Exceptional service", "Dịch vụ xuất sắc", "RC Test 1"], ["Resolve a dispute", "Giải quyết tranh chấp", "RC Test 1"], ["Execute a plan", "Thực hiện kế hoạch", "RC Test 1"], ["Essential supplies", "Vật tư thiết yếu", "RC Test 1"], ["Numerous opportunities", "Nhiều cơ hội", "RC Test 1"], ["Major shareholder", "Cổ đông lớn", "RC Test 1"], ["Economic downturn", "Suy thoái kinh tế", "RC Test 1"], ["Principal reason", "Lý do chính", "RC Test 1"], ["Outline a proposal", "Nêu khái quát đề xuất", "RC Test 1"], ["Appropriate attire", "Trang phục phù hợp", "RC Test 1"], ["Industry insider", "Người trong ngành", "RC Test 1"], ["Understandably concerned", "Lo lắng một cách dễ hiểu", "RC Test 1"], ["Automate a process", "Tự động hóa quy trình", "RC Test 1"], ["Critical issue", "Vấn đề quan trọng", "RC Test 1"], ["Immediate supervisor", "Quản lý trực tiếp", "RC Test 1"], ["Business premises", "Cơ sở kinh doanh", "RC Test 1"], ["Narrow down the options", "Thu hẹp các lựa chọn", "RC Test 1"], ["Operate sustainably", "Hoạt động bền vững", "RC Test 1"], ["Harvest crops", "Thu hoạch cây trồng", "RC Test 1"], ["Hands-on training", "Đào tạo thực hành", "RC Test 1"], ["Smooth texture", "Kết cấu mịn", "RC Test 1"], ["Universally accepted", "Được chấp nhận rộng rãi", "RC Test 1"], ["Adore the design", "Rất yêu thích thiết kế", "RC Test 1"], ["Cost estimate", "Bản ước tính chi phí", "RC Test 1"], ["Dispatch a technician", "Điều kỹ thuật viên đến", "RC Test 1"], ["Administrative duties", "Nhiệm vụ hành chính", "RC Test 1"], ["Travel reimbursement", "Hoàn trả chi phí đi lại", "RC Test 1"], ["Modify a schedule", "Điều chỉnh lịch trình", "RC Test 1"], ["Be subject to approval", "Phụ thuộc vào sự phê duyệt", "RC Test 1"], ["Accommodate guests", "Đáp ứng chỗ cho khách", "RC Test 1"], ["Be thrilled with the results", "Vô cùng vui mừng với kết quả", "RC Test 1"], ["Adjoining rooms", "Các phòng liền kề", "RC Test 1"], ["Compact design", "Thiết kế nhỏ gọn", "RC Test 1"], ["Dedication to work", "Sự tận tâm với công việc", "RC Test 1"], ["Oversee operations", "Giám sát hoạt động", "RC Test 1"], ["Thoughtful gesture", "Cử chỉ chu đáo", "RC Test 1"], ["On behalf of the company", "Thay mặt công ty", "RC Test 1"], ["Major accomplishment", "Thành tựu lớn", "RC Test 1"], ["Limited warranty", "Bảo hành có giới hạn", "RC Test 1"], ["Extensive experience", "Kinh nghiệm phong phú", "RC Test 2"], ["Consistent quality", "Chất lượng nhất quán", "RC Test 2"], ["Be headquartered in London", "Đặt trụ sở chính tại London", "RC Test 2"], ["Monthly publication", "Ấn phẩm hằng tháng", "RC Test 2"], ["A magazine devoted to travel", "Tạp chí chuyên về du lịch", "RC Test 2"], ["In-depth analysis", "Phân tích chuyên sâu", "RC Test 2"], ["New subscriber", "Người đăng ký mới", "RC Test 2"], ["Ergonomic chair", "Ghế công thái học", "RC Test 2"], ["Initiate a project", "Khởi động dự án", "RC Test 2"], ["Intermediate course", "Khóa học trung cấp", "RC Test 2"], ["Local specialty", "Đặc sản địa phương", "RC Test 2"], ["Transparent pricing", "Giá cả minh bạch", "RC Test 2"], ["Distribution network", "Mạng lưới phân phối", "RC Test 2"], ["Online retailer", "Nhà bán lẻ trực tuyến", "RC Test 2"], ["Retain employees", "Giữ chân nhân viên", "RC Test 2"], ["Annual revenue", "Doanh thu hằng năm", "RC Test 2"], ["Pay royalties", "Trả tiền bản quyền", "RC Test 2"], ["Refine a strategy", "Tinh chỉnh chiến lược", "RC Test 2"], ["Prospective clients", "Khách hàng tiềm năng", "RC Test 2"], ["Schedule flexibility", "Sự linh hoạt về lịch trình", "RC Test 2"], ["Run through a presentation", "Tập dượt bài thuyết trình", "RC Test 2"], ["Seasoned professional", "Chuyên gia dày dạn", "RC Test 2"], ["Take the lead in negotiations", "Chủ trì đàm phán", "RC Test 2"], ["Contemporary art", "Nghệ thuật đương đại", "RC Test 2"], ["Consecutive days", "Các ngày liên tiếp", "RC Test 2"], ["Vibrant neighborhood", "Khu phố sôi động", "RC Test 2"], ["Memorable experience", "Trải nghiệm đáng nhớ", "RC Test 2"], ["Cost-effective solution", "Giải pháp tiết kiệm chi phí", "RC Test 2"], ["Track a shipment", "Theo dõi lô hàng", "RC Test 2"], ["Consolidate shipments", "Gộp các lô hàng", "RC Test 2"], ["Freight charges", "Cước vận chuyển hàng hóa", "RC Test 2"], ["Retrieve a file", "Truy xuất hồ sơ", "RC Test 2"], ["Shipping carrier", "Đơn vị vận chuyển", "RC Test 2"], ["Aspiring entrepreneur", "Người mong muốn khởi nghiệp", "RC Test 2"], ["Monthly stipend", "Trợ cấp hằng tháng", "RC Test 2"], ["Unbiased review", "Đánh giá khách quan", "RC Test 2"], ["Take over operations", "Tiếp quản hoạt động", "RC Test 2"], ["Professional qualifications", "Trình độ chuyên môn", "RC Test 2"], ["Assess performance", "Đánh giá hiệu suất", "RC Test 2"], ["Achieve an objective", "Đạt mục tiêu", "RC Test 2"]];
+
+  async function importEts2027Pack() {
+    const now = Date.now();
+    const records = ETS_2027_PACK.map(([en, vi, sec]) => ({
+      word: en.toLowerCase(),
+      displayWord: en,
+      ipaUs: '',
+      ipaUk: '',
+      audioUs: '',
+      audioUk: '',
+      imageUrl: '',
+      cefr: '',
+      posVi: en.includes(' ') ? 'Cụm từ' : 'Từ vựng',
+      mainMeaningVi: vi,
+      explainEn: '',
+      exampleEn: '',
+      exampleVi: '',
+      colloc: '',
+      tags: ['TOEIC', 'ETS 2027', sec],
+      srs: { interval: 0, ease: 2.5, reps: 0, due: now, lastReviewed: 0 },
+      createdAt: now
+    }));
+    const { added, updated } = await mergeToeicRecordsToVocab(records);
+    await updateCacheStats();
+    showToast(`Đã nạp ETS 2027 (Helen TOEIC): +${added} mới, gộp/cập nhật ${updated} (từ 160 cụm từ)!`);
+  }
+
+  // Pure client-side ZIP reader (supports STORED=0 & DEFLATE=8 via DecompressionStream)
+  async function readZipEntries(arrayBuffer) {
+    const view = new DataView(arrayBuffer);
+    const bytes = new Uint8Array(arrayBuffer);
+    let eocdOffset = -1;
+    const minOff = Math.max(0, bytes.length - 65557);
+    for (let i = bytes.length - 22; i >= minOff; i--) {
+      if (view.getUint32(i, true) === 0x06054b50) {
+        eocdOffset = i;
+        break;
+      }
+    }
+    if (eocdOffset < 0) throw new Error('File không đúng định dạng ZIP/DOCX/XLSX.');
+    const totalEntries = view.getUint16(eocdOffset + 10, true);
+    let cdOffset = view.getUint32(eocdOffset + 16, true);
+    const decoder = new TextDecoder('utf-8');
+    const files = new Map();
+
+    for (let i = 0; i < totalEntries; i++) {
+      if (view.getUint32(cdOffset, true) !== 0x02014b50) break;
+      const method = view.getUint16(cdOffset + 10, true);
+      const compSize = view.getUint32(cdOffset + 20, true);
+      const nameLen = view.getUint16(cdOffset + 28, true);
+      const extraLen = view.getUint16(cdOffset + 30, true);
+      const commentLen = view.getUint16(cdOffset + 32, true);
+      const localOff = view.getUint32(cdOffset + 42, true);
+      const name = decoder.decode(bytes.subarray(cdOffset + 46, cdOffset + 46 + nameLen));
+      cdOffset += 46 + nameLen + extraLen + commentLen;
+
+      if (view.getUint32(localOff, true) !== 0x04034b50) continue;
+      const lNameLen = view.getUint16(localOff + 26, true);
+      const lExtraLen = view.getUint16(localOff + 28, true);
+      const dataStart = localOff + 30 + lNameLen + lExtraLen;
+      const compData = bytes.subarray(dataStart, dataStart + compSize);
+
+      files.set(name, async () => {
+        if (method === 0) return decoder.decode(compData);
+        if (method === 8) {
+          if (typeof DecompressionStream === 'undefined') {
+            throw new Error('Trình duyệt hiện tại chưa hỗ trợ DecompressionStream (cần iOS 16.4+ / Chrome mới).');
+          }
+          const ds = new DecompressionStream('deflate-raw');
+          const stream = new Blob([compData]).stream().pipeThrough(ds);
+          const buf = await new Response(stream).arrayBuffer();
+          return decoder.decode(buf);
+        }
+        throw new Error('Kiểu nén ZIP không hỗ trợ: ' + method);
+      });
+    }
+    return files;
+  }
+
+  async function extractLinesFromDocx(file) {
+    const buf = await file.arrayBuffer();
+    const zip = await readZipEntries(buf);
+    const getDoc = zip.get('word/document.xml');
+    if (!getDoc) throw new Error('Không tìm thấy nội dung word/document.xml trong file DOCX.');
+    const xmlStr = await getDoc();
+    const doc = new DOMParser().parseFromString(xmlStr, 'application/xml');
+    const lines = [];
+
+    // Extract tables first (preserve row columns joined with TAB)
+    const tableEls = Array.from(doc.getElementsByTagName('*')).filter(el => el.localName === 'tbl');
+    const seenTableNodes = new Set();
+    for (const tbl of tableEls) {
+      const rows = Array.from(tbl.getElementsByTagName('*')).filter(el => el.localName === 'tr');
+      for (const tr of rows) {
+        const cells = Array.from(tr.children).filter(el => el.localName === 'tc');
+        const cellTexts = cells.map(tc => {
+          Array.from(tc.getElementsByTagName('*')).forEach(n => seenTableNodes.add(n));
+          seenTableNodes.add(tc);
+          return (tc.textContent || '').replace(/\s+/g, ' ').trim();
+        }).filter(Boolean);
+        if (cellTexts.length) lines.push(cellTexts.join('\t'));
+      }
+    }
+
+    // Then extract standalone paragraphs outside tables
+    const paraEls = Array.from(doc.getElementsByTagName('*')).filter(el => el.localName === 'p');
+    for (const p of paraEls) {
+      if (seenTableNodes.has(p)) continue;
+      const t = (p.textContent || '').replace(/\s+/g, ' ').trim();
+      if (t) lines.push(t);
+    }
+    return lines;
+  }
+
+  function colLettersToIndex(ref) {
+    const m = String(ref || '').match(/^([A-Z]+)/i);
+    if (!m) return -1;
+    let idx = 0;
+    const s = m[1].toUpperCase();
+    for (let i = 0; i < s.length; i++) idx = idx * 26 + (s.charCodeAt(i) - 64);
+    return idx - 1;
+  }
+
+  async function extractLinesFromXlsx(file) {
+    const buf = await file.arrayBuffer();
+    const zip = await readZipEntries(buf);
+
+    let sharedStrings = [];
+    const getSS = zip.get('xl/sharedStrings.xml');
+    if (getSS) {
+      const ssXml = new DOMParser().parseFromString(await getSS(), 'application/xml');
+      sharedStrings = Array.from(ssXml.getElementsByTagName('*'))
+        .filter(el => el.localName === 'si')
+        .map(si => (si.textContent || '').replace(/\s+/g, ' ').trim());
+    }
+
+    const sheetKeys = [...zip.keys()].filter(k => /^xl\/worksheets\/sheet\d+\.xml$/i.test(k)).sort();
+    if (!sheetKeys.length) throw new Error('Không tìm thấy sheet dữ liệu trong file Excel (.xlsx).');
+
+    const lines = [];
+    for (const sk of sheetKeys) {
+      const xml = new DOMParser().parseFromString(await zip.get(sk)(), 'application/xml');
+      const rows = Array.from(xml.getElementsByTagName('*')).filter(el => el.localName === 'row');
+      for (const r of rows) {
+        const cellEls = Array.from(r.children).filter(el => el.localName === 'c');
+        const cols = [];
+        for (const c of cellEls) {
+          const ref = c.getAttribute('r') || '';
+          const type = c.getAttribute('t') || '';
+          let val = '';
+          if (type === 's') {
+            const vEl = Array.from(c.children).find(x => x.localName === 'v');
+            const idx = vEl ? parseInt(vEl.textContent, 10) : -1;
+            val = sharedStrings[idx] ?? '';
+          } else if (type === 'inlineStr') {
+            val = (c.textContent || '').trim();
+          } else {
+            const vEl = Array.from(c.children).find(x => x.localName === 'v');
+            val = vEl ? (vEl.textContent || '').trim() : '';
+          }
+          const ci = colLettersToIndex(ref);
+          if (ci >= 0) cols[ci] = val;
+          else cols.push(val);
+        }
+        const cleaned = cols.map(x => String(x || '').trim()).filter(Boolean);
+        if (cleaned.length) lines.push(cleaned.join('\t'));
+      }
+    }
+    return lines;
+  }
+
+  // Clean tabular/numbered lines extracted from DOCX, XLSX, or PDF into {word, meaning, pos}
+  function parseExtractedTableLines(lines) {
+    const out = [];
+    const seen = new Set();
+    for (const rawLine of lines) {
+      let line = String(rawLine || '').trim();
+      if (!line) continue;
+      if (line.includes('\t')) {
+        let parts = line.split('\t').map(s => s.trim()).filter(Boolean);
+        // Drop leading STT / row number column
+        if (parts.length >= 2 && /^\d{1,4}[.)]?$/.test(parts[0])) parts = parts.slice(1);
+        if (parts.length === 0) continue;
+        const w = parts[0];
+        if (!w || /^(stt|word|english|từ vựng|từ vựng \/ cụm từ|cụm từ|vocabulary|no\.?)$/i.test(w)) continue;
+        if (!/[a-zA-Z]/.test(w)) continue;
+        let pos = '';
+        let meaning = '';
+        if (parts.length >= 3 && /^(n|v|adj|adv|prep|conj|pron|phrase|idiom|danh từ|động từ|tính từ|trạng từ|cụm từ)\.?$/i.test(parts[1])) {
+          pos = parts[1];
+          meaning = parts.slice(2).join(' — ');
+        } else {
+          meaning = parts.slice(1).join(' — ');
+        }
+        const key = w.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push({ word: w, meaning, pos, checked: true });
+      } else {
+        const parsed = parseQuickPasteLines(line, ['Nhập file']);
+        for (const r of parsed) {
+          if (!/[a-zA-Z]/.test(r.displayWord)) continue;
+          if (seen.has(r.word)) continue;
+          seen.add(r.word);
+          out.push({ word: r.displayWord, meaning: r.mainMeaningVi || '', pos: r.posVi || '', checked: true });
+        }
+      }
+    }
+    return out;
+  }
+
+  async function compressImageToBase64(file, maxW = 1600) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        let { width, height } = img;
+        if (width > maxW) {
+          height = Math.round((height * maxW) / width);
+          width = maxW;
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+        resolve({ mimeType: 'image/jpeg', base64: dataUrl.split(',')[1] });
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error('Không đọc được ảnh này.'));
+      };
+      img.src = url;
+    });
+  }
+
+  function fileToBase64(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+      reader.onerror = () => reject(new Error('Không đọc được file.'));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function extractVocabViaGemini(mimeType, base64Data) {
+    const apiKey = (state.settings?.geminiKey || '').trim();
+    const model = (state.settings?.geminiModel || 'gemini-2.5-flash-lite').trim();
+    if (!apiKey) {
+      throw new Error('Cần nhập Gemini API Key trong tab Cài đặt để phân tích ảnh hoặc PDF scan.');
+    }
+    const prompt = 'Trích xuất TẤT CẢ các từ vựng và cụm từ tiếng Anh cùng nghĩa tiếng Việt có trong tài liệu/ảnh này. Bỏ qua tiêu đề, số thứ tự STT và ghi chú trang. Chỉ trả về JSON array thuần (không markdown), mỗi phần tử đúng cấu trúc: [{"word":"...","meaning":"...","pos":"..."}]. Nếu không có nghĩa tiếng Việt thì để "meaning":"".';
+    const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{
+          parts: [
+            { text: prompt },
+            { inlineData: { mimeType, data: base64Data } }
+          ]
+        }],
+        generationConfig: { temperature: 0.1, responseMimeType: 'application/json' }
+      })
+    });
+    if (!resp.ok) {
+      const errTxt = await resp.text().catch(() => '');
+      throw new Error(`Gemini API lỗi (${resp.status}): ${errTxt.slice(0, 120)}`);
+    }
+    const data = await resp.json();
+    let txt = data?.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
+    txt = txt.replace(/^```json\s*/i, '').replace(/```\s*$/, '').trim();
+    const arr = JSON.parse(txt);
+    if (!Array.isArray(arr)) return [];
+    return arr.filter(x => x && x.word).map(x => ({
+      word: String(x.word).trim(),
+      meaning: String(x.meaning || '').trim(),
+      pos: String(x.pos || '').trim(),
+      checked: true
+    }));
+  }
+
+  async function ensurePdfJsLoaded() {
+    if (window.pdfjsLib) return window.pdfjsLib;
+    await new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+      s.onload = resolve;
+      s.onerror = () => reject(new Error('Không tải được thư viện đọc PDF (cần có mạng).'));
+      document.head.appendChild(s);
+    });
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    return window.pdfjsLib;
+  }
+
+  async function extractLinesFromPdfText(file) {
+    const pdfjs = await ensurePdfJsLoaded();
+    const buf = await file.arrayBuffer();
+    const pdf = await pdfjs.getDocument({ data: buf }).promise;
+    const lines = [];
+    const maxPages = Math.min(pdf.numPages, 40);
+    for (let p = 1; p <= maxPages; p++) {
+      const page = await pdf.getPage(p);
+      const tc = await page.getTextContent();
+      const rowMap = new Map();
+      for (const it of tc.items) {
+        const y = Math.round((it.transform?.[5] || 0) / 4) * 4;
+        if (!rowMap.has(y)) rowMap.set(y, []);
+        rowMap.get(y).push({ x: it.transform?.[4] || 0, s: it.str });
+      }
+      const ys = [...rowMap.keys()].sort((a, b) => b - a);
+      for (const y of ys) {
+        const row = rowMap.get(y).sort((a, b) => a.x - b.x).map(i => i.s.trim()).filter(Boolean);
+        if (row.length) lines.push(row.join('\t'));
+      }
+    }
+    return lines;
+  }
+
+  let smartImportItems = [];
+
+  function setSiStatus(msg, isError = false) {
+    const el = document.getElementById('siStatus');
+    if (!el) return;
+    el.style.display = 'block';
+    el.style.color = isError ? '#dc2626' : 'var(--text)';
+    el.innerHTML = msg;
+  }
+
+  function renderSiPreview() {
+    const wrap = document.getElementById('siPreviewWrap');
+    const list = document.getElementById('siPreviewList');
+    const cnt = document.getElementById('siCountText');
+    const btn = document.getElementById('confirmSmartImportBtn');
+    if (!wrap || !list) return;
+    if (!smartImportItems.length) {
+      wrap.style.display = 'none';
+      if (btn) btn.disabled = true;
+      return;
+    }
+    wrap.style.display = 'block';
+    const checkedCount = smartImportItems.filter(i => i.checked).length;
+    if (cnt) cnt.textContent = `${checkedCount}/${smartImportItems.length}`;
+    if (btn) btn.disabled = checkedCount === 0;
+    list.innerHTML = smartImportItems.map((it, idx) => `
+      <div class="si-row" data-si-idx="${idx}">
+        <input type="checkbox" data-si-chk="${idx}" ${it.checked ? 'checked' : ''}>
+        <input type="text" data-si-word="${idx}" value="${escapeHtml(it.word)}" placeholder="Từ / cụm từ">
+        <input type="text" data-si-mean="${idx}" value="${escapeHtml(it.meaning)}" placeholder="Nghĩa tiếng Việt">
+      </div>
+    `).join('');
+  }
+
+  async function handleSmartImportFiles(fileList) {
+    const files = Array.from(fileList || []);
+    if (!files.length) return;
+    smartImportItems = [];
+    renderSiPreview();
+    const preferAiPdf = !!document.getElementById('siPreferAiPdf')?.checked;
+    const seen = new Set();
+    const notes = [];
+
+    try {
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        const name = (file.name || '').toLowerCase();
+        setSiStatus(`⏳ Đang phân tích (${i + 1}/${files.length}): <strong>${escapeHtml(file.name)}</strong>...`);
+        await yieldToUI();
+        let extracted = [];
+
+        if (/\.(jpg|jpeg|png|webp|gif|heic)$/i.test(name) || (file.type && file.type.startsWith('image/'))) {
+          const { mimeType, base64 } = await compressImageToBase64(file);
+          extracted = await extractVocabViaGemini(mimeType, base64);
+          notes.push(`🖼 ${escapeHtml(file.name)}: ${extracted.length} mục (Gemini Vision)`);
+        } else if (name.endsWith('.docx')) {
+          const lines = await extractLinesFromDocx(file);
+          extracted = parseExtractedTableLines(lines);
+          notes.push(`📄 ${escapeHtml(file.name)}: ${extracted.length} mục (DOCX offline)`);
+        } else if (name.endsWith('.xlsx')) {
+          const lines = await extractLinesFromXlsx(file);
+          extracted = parseExtractedTableLines(lines);
+          notes.push(`📊 ${escapeHtml(file.name)}: ${extracted.length} mục (Excel offline)`);
+        } else if (name.endsWith('.csv') || name.endsWith('.tsv') || name.endsWith('.txt')) {
+          const text = await file.text();
+          if (name.endsWith('.csv') && /english\s*,\s*type\s*,\s*vietnamese/i.test(text.slice(0, 200))) {
+            const recs = parseToeicCsvToVocab(text);
+            extracted = recs.map(r => ({ word: r.displayWord, meaning: r.mainMeaningVi, pos: r.posVi, checked: true }));
+          } else {
+            const lines = text.split(/\r?\n/);
+            extracted = parseExtractedTableLines(lines);
+          }
+          notes.push(`📝 ${escapeHtml(file.name)}: ${extracted.length} mục`);
+        } else if (name.endsWith('.pdf')) {
+          if (preferAiPdf) {
+            if (file.size > 18 * 1024 * 1024) throw new Error('File PDF quá lớn (>18MB) để gửi AI trực tiếp. Hãy tắt tùy chọn AI hoặc cắt nhỏ PDF.');
+            const b64 = await fileToBase64(file);
+            extracted = await extractVocabViaGemini('application/pdf', b64);
+            notes.push(`📕 ${escapeHtml(file.name)}: ${extracted.length} mục (Gemini PDF)`);
+          } else {
+            const lines = await extractLinesFromPdfText(file);
+            extracted = parseExtractedTableLines(lines);
+            if (extracted.length < 3 && (state.settings?.geminiKey || '').trim() && file.size <= 15 * 1024 * 1024) {
+              setSiStatus(`PDF có vẻ là bản scan, đang chuyển sang Gemini AI cho <strong>${escapeHtml(file.name)}</strong>...`);
+              const b64 = await fileToBase64(file);
+              extracted = await extractVocabViaGemini('application/pdf', b64);
+              notes.push(`📕 ${escapeHtml(file.name)}: ${extracted.length} mục (Gemini scan fallback)`);
+            } else {
+              notes.push(`📕 ${escapeHtml(file.name)}: ${extracted.length} mục (PDF text)`);
+            }
+          }
+        } else {
+          notes.push(`⏭ Bỏ qua ${escapeHtml(file.name)} (định dạng chưa hỗ trợ)`);
+        }
+
+        for (const it of extracted) {
+          const k = it.word.toLowerCase().trim();
+          if (!k || seen.has(k)) continue;
+          seen.add(k);
+          smartImportItems.push({ word: it.word.trim(), meaning: (it.meaning || '').trim(), pos: (it.pos || '').trim(), checked: true });
+        }
+      }
+
+      renderSiPreview();
+      if (smartImportItems.length) {
+        setSiStatus(`✅ Trích xuất xong <strong>${smartImportItems.length} mục</strong> (không trùng lặp):<br>${notes.join('<br>')}`);
+      } else {
+        setSiStatus(`⚠️ Không trích xuất được từ vựng nào.<br>${notes.join('<br>')}<br>Gợi ý: với ảnh/PDF scan, hãy nhập Gemini API Key trong Cài đặt hoặc bật tùy chọn AI.`, true);
+      }
+    } catch (err) {
+      console.error(err);
+      setSiStatus('❌ ' + escapeHtml(err?.message || 'Lỗi khi phân tích file.'), true);
+    }
+  }
+
+  async function confirmSmartImport() {
+    const selected = smartImportItems.filter(i => i.checked && i.word.trim());
+    if (!selected.length) return;
+    const rawTags = document.getElementById('siTagsInput')?.value || 'TOEIC, Nhập file';
+    const tags = rawTags.split(',').map(s => s.trim()).filter(Boolean);
+    const now = Date.now();
+    const records = [];
+    let autoFilled = 0;
+
+    for (const it of selected) {
+      const w = it.word.trim();
+      const key = w.toLowerCase();
+      let ipaUs = '';
+      let mainMeaningVi = (it.meaning || '').trim();
+      let posVi = it.pos ? mapToeicPosVi(it.pos) : (w.includes(' ') ? 'Cụm từ' : 'Từ vựng');
+
+      if (!mainMeaningVi || !w.includes(' ')) {
+        const off = await idbGet('offline_en_vi', key);
+        if (off) {
+          if (off.ipa) ipaUs = off.ipa;
+          if (!mainMeaningVi) {
+            const firstM = off.meanings?.[0];
+            const firstDef = firstM?.definitions?.[0];
+            if (firstDef?.vi) {
+              mainMeaningVi = firstDef.vi;
+              if (firstM?.pos_vi && !it.pos) posVi = firstM.pos_vi;
+              autoFilled++;
+            }
+          }
+        }
+      }
+
+      records.push({
+        word: key,
+        displayWord: w,
+        ipaUs,
+        ipaUk: '',
+        audioUs: '',
+        audioUk: '',
+        imageUrl: '',
+        cefr: '',
+        posVi,
+        mainMeaningVi,
+        explainEn: '',
+        exampleEn: '',
+        exampleVi: '',
+        colloc: '',
+        tags: tags.length ? [...tags] : ['TOEIC'],
+        srs: { interval: 0, ease: 2.5, reps: 0, due: now, lastReviewed: 0 },
+        createdAt: now
+      });
+    }
+
+    const { added, updated } = await mergeToeicRecordsToVocab(records);
+    await updateCacheStats();
+    document.getElementById('smartImportModal')?.classList.remove('open');
+    const fillTxt = autoFilled ? ` • tự ghép nghĩa offline: ${autoFilled}` : '';
+    showToast(`Đã nhập: +${added} mới, cập nhật ${updated}${fillTxt}`);
   }
 
   // === v3.9: TSL 1.2 Open-Licensed TOEIC Word List Importer & 30-Day Topic Roadmap ===
@@ -4990,6 +5544,55 @@ Hãy liệt kê 4 đến 6 từ/cụm từ tiếng Anh tương ứng chính xác
     const cancelQP = document.getElementById('cancelQuickPasteBtn');
     const submitQP = document.getElementById('submitQuickPasteBtn');
     const qpModal = document.getElementById('quickPasteModal');
+    // v4.0: ETS 2027 1-tap pack & Smart File Extractor (Image/DOCX/Excel/PDF)
+    document.getElementById('loadEts2027PackBtn')?.addEventListener('click', () => {
+      showConfirm(
+        'Nạp bộ từ ETS 2027 (Helen TOEIC)',
+        'Thêm <strong>160 cụm từ</strong> (LC Test 1, LC Test 2, RC Test 1, RC Test 2 — gộp tự động từ trùng còn 159 mục) vào Sổ từ với nhãn <strong>TOEIC, ETS 2027</strong>?',
+        () => importEts2027Pack()
+      );
+    });
+
+    const siModal = document.getElementById('smartImportModal');
+    const siInput = document.getElementById('siFileInput');
+    const siDrop = document.getElementById('siDropZone');
+    document.getElementById('openSmartImportBtn')?.addEventListener('click', () => {{
+      siModal?.classList.add('open');
+    }});
+    document.getElementById('closeSmartImportBtn')?.addEventListener('click', () => siModal?.classList.remove('open'));
+    document.getElementById('cancelSmartImportBtn')?.addEventListener('click', () => siModal?.classList.remove('open'));
+    siModal?.addEventListener('click', (e) => {{ if (e.target === siModal) siModal.classList.remove('open'); }});
+    siDrop?.addEventListener('click', () => siInput?.click());
+    siDrop?.addEventListener('dragover', (e) => {{ e.preventDefault(); siDrop.classList.add('dragover'); }});
+    siDrop?.addEventListener('dragleave', () => siDrop.classList.remove('dragover'));
+    siDrop?.addEventListener('drop', (e) => {{
+      e.preventDefault();
+      siDrop.classList.remove('dragover');
+      if (e.dataTransfer?.files?.length) handleSmartImportFiles(e.dataTransfer.files);
+    }});
+    siInput?.addEventListener('change', async (e) => {{
+      if (e.target.files?.length) await handleSmartImportFiles(e.target.files);
+      e.target.value = '';
+    }});
+    document.getElementById('siToggleAll')?.addEventListener('change', (e) => {{
+      smartImportItems.forEach(it => it.checked = e.target.checked);
+      renderSiPreview();
+    }});
+    document.getElementById('siPreviewList')?.addEventListener('input', (e) => {{
+      const wi = e.target.getAttribute('data-si-word');
+      const mi = e.target.getAttribute('data-si-mean');
+      if (wi !== null) smartImportItems[+wi].word = e.target.value;
+      if (mi !== null) smartImportItems[+mi].meaning = e.target.value;
+    }});
+    document.getElementById('siPreviewList')?.addEventListener('change', (e) => {{
+      const ci = e.target.getAttribute('data-si-chk');
+      if (ci !== null) {{
+        smartImportItems[+ci].checked = e.target.checked;
+        renderSiPreview();
+      }}
+    }});
+    document.getElementById('confirmSmartImportBtn')?.addEventListener('click', confirmSmartImport);
+
     // TSL 1.2 import buttons (Sổ từ & Cài đặt)
     const tslFileInput = document.getElementById('importTslFileInput');
     document.getElementById('importTslVocabBtn')?.addEventListener('click', () => tslFileInput?.click());
