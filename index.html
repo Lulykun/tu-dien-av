@@ -976,7 +976,7 @@
   <div class="header-top">
     <div class="brand">
       <span class="brand-badge">A↔V</span>
-      <span>Từ Điển Cá Nhân <small style="font-size:11px;font-weight:700;color:var(--accent);background:var(--accent-light);padding:2px 6px;border-radius:6px;vertical-align:middle;">v4.0</small></span>
+      <span>Từ Điển Cá Nhân <small style="font-size:11px;font-weight:700;color:var(--accent);background:var(--accent-light);padding:2px 6px;border-radius:6px;vertical-align:middle;">v4.1</small></span>
     </div>
     <div id="netStatus" class="net-status">
       <span class="net-dot"></span>
@@ -1312,6 +1312,7 @@
       <label for="siPreferAiPdf" class="muted">Ưu tiên Gemini AI khi đọc PDF scan (cần Gemini API Key trong Cài đặt)</label>
     </div>
     <div id="siStatus" class="si-status"></div>
+    <div id="siProgressWrap" style="display:none; margin-top:8px;"><div class="progress-wrap"><div id="siProgressBar" class="progress-bar" style="width:0%;"></div></div><div id="siProgressText" class="muted" style="font-size:11.5px; margin-top:3px;"></div></div>
     <div id="siPreviewWrap" class="si-preview-wrap" style="display:none;">
       <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 8px; border-bottom:1px solid var(--border); font-size:11.5px; background:var(--bg-soft,rgba(127,127,127,0.06));">
         <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;">
@@ -2351,6 +2352,7 @@
         return;
       }
       const { added, updated } = await mergeToeicRecordsToVocab(records);
+    setSiProgress(null, '');
       await updateCacheStats();
       showToast(`Đã nạp TOEIC: thêm mới ${added.toLocaleString('vi-VN')} từ, cập nhật ${updated.toLocaleString('vi-VN')} từ!`);
     } catch (err) {
@@ -2667,40 +2669,94 @@
     return lines;
   }
 
-  // Clean tabular/numbered lines extracted from DOCX, XLSX, or PDF into {word, meaning, pos}
+  // Clean tabular/numbered lines extracted from DOCX, XLSX, or PDF into {word, meaning, pos, ipa}
+  // Supports Oxford 3000 layouts: STT | Word | Type | IPA | Meaning (tab- or space-separated)
+  const OXFORD_POS_RE = /^(?:(?:n|v|adj|adv|prep|conj|pron|det|art|num|exclam|int|modal|aux|pl|phr|phrase|idiom|abbr|danh từ|động từ|tính từ|trạng từ|giới từ|liên từ|đại từ|cụm từ)\.?)(?:\s*[,\/]\s*(?:n|v|adj|adv|prep|conj|pron|det|art|num|exclam|int|modal|aux|pl|phr)\.?)*$/i;
+  const PDF_NOISE_RE = /^(?:page\s+\d+|trang\s+\d+|oxford\s*3000|3000\s+từ\s+vựng|https?:\/\/|www\.)/i;
+  const IPA_LIKE_RE = /^(?:\/[^\/]+\/|\[[^\]]+\]|[a-zA-Zɑæəɛɪɔʊʌθðʃʒŋˈˌ':;.\-()]+)$/;
+
+  function looksLikeIpaToken(tok) {
+    const s = String(tok || '').trim();
+    if (!s) return false;
+    if (/^\/[^\/]+\/$/.test(s) || /^\[[^\]]+\]$/.test(s)) return true;
+    // Oxford 3000 plain-ASCII IPA often contains apostrophe stress (e.g. bi'heiv, ə'bændən)
+    if (s.includes("'") || s.includes('ˈ') || s.includes('ˌ') || /[əɪɛæɑɔʊʌθðʃʒŋ]/.test(s)) {
+      return !/[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i.test(s);
+    }
+    return false;
+  }
+
   function parseExtractedTableLines(lines) {
     const out = [];
     const seen = new Set();
     for (const rawLine of lines) {
-      let line = String(rawLine || '').trim();
-      if (!line) continue;
+      let line = String(rawLine || '').replace(/\u00A0/g, ' ').trim();
+      if (!line || PDF_NOISE_RE.test(line)) continue;
+
       if (line.includes('\t')) {
         let parts = line.split('\t').map(s => s.trim()).filter(Boolean);
-        // Drop leading STT / row number column
-        if (parts.length >= 2 && /^\d{1,4}[.)]?$/.test(parts[0])) parts = parts.slice(1);
+        // Drop leading STT / row number column (e.g. "298")
+        if (parts.length >= 2 && /^\d{1,5}[.)]?$/.test(parts[0])) parts = parts.slice(1);
         if (parts.length === 0) continue;
-        const w = parts[0];
-        if (!w || /^(stt|word|english|từ vựng|từ vựng \/ cụm từ|cụm từ|vocabulary|no\.?)$/i.test(w)) continue;
+
+        let w = parts[0];
+        if (!w || /^(stt|no\.?|word|english|type|pos|pronunciation|pronounce|ipa|meaning|nghĩa|nghĩa tiếng việt|từ vựng|từ vựng \/ cụm từ|cụm từ|vocabulary)$/i.test(w)) continue;
         if (!/[a-zA-Z]/.test(w)) continue;
+
         let pos = '';
+        let ipa = '';
         let meaning = '';
-        if (parts.length >= 3 && /^(n|v|adj|adv|prep|conj|pron|phrase|idiom|danh từ|động từ|tính từ|trạng từ|cụm từ)\.?$/i.test(parts[1])) {
-          pos = parts[1];
-          meaning = parts.slice(2).join(' — ');
+        let rest = parts.slice(1);
+
+        // Handle case where first cell merged "behave v bi'heiv"
+        const mergedFirst = w.match(/^([a-zA-Z][a-zA-Z\s\-']{0,35}?)\s+((?:n|v|adj|adv|prep|conj|pron|det|art|num|exclam|int)\.?(?:\s*,\s*(?:n|v|adj|adv|prep|conj|pron)\.?)*)\s+(\S+)$/i);
+        if (mergedFirst && looksLikeIpaToken(mergedFirst[3])) {
+          w = mergedFirst[1].trim();
+          pos = mergedFirst[2].trim();
+          ipa = mergedFirst[3].trim();
         } else {
-          meaning = parts.slice(1).join(' — ');
+          if (rest.length >= 1 && OXFORD_POS_RE.test(rest[0])) {
+            pos = rest.shift();
+          }
+          if (rest.length >= 1 && looksLikeIpaToken(rest[0])) {
+            ipa = rest.shift();
+          } else if (rest.length >= 1 && /^(\/[^\/]+\/|\S+['ˈˌ]\S*)\s+(.+)$/.test(rest[0])) {
+            const mIpa = rest[0].match(/^(\/[^\/]+\/|\S+['ˈˌ]\S*)\s+(.+)$/);
+            if (mIpa && looksLikeIpaToken(mIpa[1])) {
+              ipa = mIpa[1].trim();
+              rest[0] = mIpa[2].trim();
+            }
+          }
         }
+
+        // Normalize IPA slashes
+        if (ipa && !ipa.startsWith('/') && !ipa.startsWith('[')) ipa = `/${ipa}/`;
+        meaning = rest.join(' — ').trim();
+
         const key = w.toLowerCase();
         if (seen.has(key)) continue;
         seen.add(key);
-        out.push({ word: w, meaning, pos, checked: true });
+        out.push({ word: w, meaning, pos, ipa, checked: true });
       } else {
+        // Space-separated Oxford 3000 line: "298 behave v bi'heiv đối xử, ăn ở, cư xử"
+        const mOx = line.match(/^\d{1,5}[.)]?\s+([a-zA-Z][a-zA-Z\s\-']{0,35}?)\s+((?:n|v|adj|adv|prep|conj|pron|det|art|num|exclam|int)\.?(?:\s*,\s*(?:n|v|adj|adv|prep|conj|pron)\.?)*)\s+(\S+)\s+(.+)$/i);
+        if (mOx && looksLikeIpaToken(mOx[3])) {
+          const w = mOx[1].trim();
+          const key = w.toLowerCase();
+          if (!seen.has(key)) {
+            seen.add(key);
+            let ipa = mOx[3].trim();
+            if (!ipa.startsWith('/') && !ipa.startsWith('[')) ipa = `/${ipa}/`;
+            out.push({ word: w, meaning: mOx[4].trim(), pos: mOx[2].trim(), ipa, checked: true });
+          }
+          continue;
+        }
         const parsed = parseQuickPasteLines(line, ['Nhập file']);
         for (const r of parsed) {
           if (!/[a-zA-Z]/.test(r.displayWord)) continue;
           if (seen.has(r.word)) continue;
           seen.add(r.word);
-          out.push({ word: r.displayWord, meaning: r.mainMeaningVi || '', pos: r.posVi || '', checked: true });
+          out.push({ word: r.displayWord, meaning: r.mainMeaningVi || '', pos: r.posVi || '', ipa: r.ipaUs || '', checked: true });
         }
       }
     }
@@ -2793,12 +2849,26 @@
     return window.pdfjsLib;
   }
 
+  function setSiProgress(pct, text) {
+    const wrap = document.getElementById('siProgressWrap');
+    const bar = document.getElementById('siProgressBar');
+    const txt = document.getElementById('siProgressText');
+    if (!wrap) return;
+    if (pct === null) {
+      wrap.style.display = 'none';
+      return;
+    }
+    wrap.style.display = 'block';
+    if (bar) bar.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+    if (txt) txt.textContent = text || '';
+  }
+
   async function extractLinesFromPdfText(file) {
     const pdfjs = await ensurePdfJsLoaded();
     const buf = await file.arrayBuffer();
     const pdf = await pdfjs.getDocument({ data: buf }).promise;
     const lines = [];
-    const maxPages = Math.min(pdf.numPages, 40);
+    const maxPages = Math.min(pdf.numPages, 200);
     for (let p = 1; p <= maxPages; p++) {
       const page = await pdf.getPage(p);
       const tc = await page.getTextContent();
@@ -2813,8 +2883,13 @@
         const row = rowMap.get(y).sort((a, b) => a.x - b.x).map(i => i.s.trim()).filter(Boolean);
         if (row.length) lines.push(row.join('\t'));
       }
+      if (p === 1 || p % 2 === 0 || p === maxPages) {
+        const pct = Math.round((p / maxPages) * 100);
+        setSiProgress(pct, `Đang đọc trang ${p}/${maxPages}${pdf.numPages > 200 ? ' (giới hạn 200 trang)' : ''}...`);
+        await yieldToUI();
+      }
     }
-    return lines;
+    return { lines, totalPages: pdf.numPages, readPages: maxPages };
   }
 
   let smartImportItems = [];
@@ -2842,13 +2917,16 @@
     const checkedCount = smartImportItems.filter(i => i.checked).length;
     if (cnt) cnt.textContent = `${checkedCount}/${smartImportItems.length}`;
     if (btn) btn.disabled = checkedCount === 0;
-    list.innerHTML = smartImportItems.map((it, idx) => `
+    const PREVIEW_CAP = 100;
+    const shown = smartImportItems.slice(0, PREVIEW_CAP);
+    const extraCount = smartImportItems.length - shown.length;
+    list.innerHTML = shown.map((it, idx) => `
       <div class="si-row" data-si-idx="${idx}">
         <input type="checkbox" data-si-chk="${idx}" ${it.checked ? 'checked' : ''}>
         <input type="text" data-si-word="${idx}" value="${escapeHtml(it.word)}" placeholder="Từ / cụm từ">
         <input type="text" data-si-mean="${idx}" value="${escapeHtml(it.meaning)}" placeholder="Nghĩa tiếng Việt">
       </div>
-    `).join('');
+    `).join('') + (extraCount > 0 ? `<div class="muted" style="text-align:center; padding:8px; font-size:11.5px;">Đang hiển thị xem trước 100 mục đầu để giữ máy mượt — khi bấm <strong>Nạp vào Sổ từ</strong> sẽ nạp trọn bộ <strong>${checkedCount.toLocaleString('vi-VN')} mục</strong> đã chọn (+${extraCount.toLocaleString('vi-VN')} mục ẩn).</div>` : '');
   }
 
   async function handleSmartImportFiles(fileList) {
@@ -2897,15 +2975,16 @@
             extracted = await extractVocabViaGemini('application/pdf', b64);
             notes.push(`📕 ${escapeHtml(file.name)}: ${extracted.length} mục (Gemini PDF)`);
           } else {
-            const lines = await extractLinesFromPdfText(file);
-            extracted = parseExtractedTableLines(lines);
+            const pdfRes = await extractLinesFromPdfText(file);
+            extracted = parseExtractedTableLines(pdfRes.lines);
+            setSiProgress(null, '');
             if (extracted.length < 3 && (state.settings?.geminiKey || '').trim() && file.size <= 15 * 1024 * 1024) {
               setSiStatus(`PDF có vẻ là bản scan, đang chuyển sang Gemini AI cho <strong>${escapeHtml(file.name)}</strong>...`);
               const b64 = await fileToBase64(file);
               extracted = await extractVocabViaGemini('application/pdf', b64);
               notes.push(`📕 ${escapeHtml(file.name)}: ${extracted.length} mục (Gemini scan fallback)`);
             } else {
-              notes.push(`📕 ${escapeHtml(file.name)}: ${extracted.length} mục (PDF text)`);
+              notes.push(`📕 ${escapeHtml(file.name)}: ${extracted.length} mục (${pdfRes.readPages}/${pdfRes.totalPages} trang)`);
             }
           }
         } else {
@@ -2916,7 +2995,7 @@
           const k = it.word.toLowerCase().trim();
           if (!k || seen.has(k)) continue;
           seen.add(k);
-          smartImportItems.push({ word: it.word.trim(), meaning: (it.meaning || '').trim(), pos: (it.pos || '').trim(), checked: true });
+          smartImportItems.push({ word: it.word.trim(), meaning: (it.meaning || '').trim(), pos: (it.pos || '').trim(), ipa: (it.ipa || '').trim(), checked: true });
         }
       }
 
@@ -2928,6 +3007,7 @@
       }
     } catch (err) {
       console.error(err);
+      setSiProgress(null, '');
       setSiStatus('❌ ' + escapeHtml(err?.message || 'Lỗi khi phân tích file.'), true);
     }
   }
@@ -2941,17 +3021,22 @@
     const records = [];
     let autoFilled = 0;
 
-    for (const it of selected) {
+    for (let si = 0; si < selected.length; si++) {
+      const it = selected[si];
+      if (si > 0 && si % 150 === 0) {
+        setSiProgress(Math.round((si / selected.length) * 100), `Đang lưu ${si.toLocaleString('vi-VN')}/${selected.length.toLocaleString('vi-VN')} từ...`);
+        await yieldToUI();
+      }
       const w = it.word.trim();
       const key = w.toLowerCase();
-      let ipaUs = '';
+      let ipaUs = (it.ipa || '').trim();
       let mainMeaningVi = (it.meaning || '').trim();
       let posVi = it.pos ? mapToeicPosVi(it.pos) : (w.includes(' ') ? 'Cụm từ' : 'Từ vựng');
 
       if (!mainMeaningVi || !w.includes(' ')) {
         const off = await idbGet('offline_en_vi', key);
         if (off) {
-          if (off.ipa) ipaUs = off.ipa;
+          if (!ipaUs && off.ipa) ipaUs = off.ipa;
           if (!mainMeaningVi) {
             const firstM = off.meanings?.[0];
             const firstDef = firstM?.definitions?.[0];
