@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tu-dien-av-v4.4.0';
+const CACHE_NAME = 'tu-dien-av-v4.5.0';
 const APP_SHELL = [
   './',
   './index.html',

@@ -713,7 +713,7 @@
     .nav-icon { font-size: 20px; line-height: 1; }
 
 
-    /* Irregular Verbs Tab (v4.4) */
+    /* Irregular Verbs Tab (v4.5) */
     .irreg-toolbar {
       display: flex;
       gap: 8px;
@@ -1107,7 +1107,7 @@
   <div class="header-top">
     <div class="brand">
       <span class="brand-badge">A↔V</span>
-      <span>Từ Điển Cá Nhân <small style="font-size:11px;font-weight:700;color:var(--accent);background:var(--accent-light);padding:2px 6px;border-radius:6px;vertical-align:middle;">v4.4</small></span>
+      <span>Từ Điển Cá Nhân <small style="font-size:11px;font-weight:700;color:var(--accent);background:var(--accent-light);padding:2px 6px;border-radius:6px;vertical-align:middle;">v4.5</small></span>
     </div>
     <div id="netStatus" class="net-status">
       <span class="net-dot"></span>
@@ -1193,7 +1193,21 @@
         <div class="progress-wrap" style="margin-bottom:6px;"><div id="roadmapProgressBar" class="progress-bar" style="width:0%;"></div></div>
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:11.5px;" class="muted">
           <span id="roadmapSummaryText">Chạm "+ Dán" để nạp nhanh từ của ngày đang học vào Sổ từ.</span>
-          <button id="resetRoadmapBtn" class="btn btn-sm" type="button" style="padding:3px 8px;font-size:11px;">Đặt lại tiến độ</button>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button id="clearRoadmapTagsBtn" class="btn btn-sm" type="button" style="padding:3px 8px;font-size:11px;">Gỡ nhãn Day</button>
+            <button id="resetRoadmapBtn" class="btn btn-sm" type="button" style="padding:3px 8px;font-size:11px;">Đặt lại tiến độ</button>
+          </div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0 6px;padding:8px;border:1px dashed var(--border);border-radius:10px;background:rgba(37,99,235,0.03);">
+          <select id="roadmapSourceSelect" style="flex:1 1 170px;padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);font-size:12px;">
+            <option value="Oxford 3000">Nguồn: Oxford 3000</option>
+            <option value="TOEIC_COMBO">Nguồn: TOEIC / ETS 2027 / TSL 1.2</option>
+            <option value="ETS 2027">Nguồn: Chỉ ETS 2027</option>
+            <option value="TSL 1.2">Nguồn: Chỉ TSL 1.2</option>
+            <option value="Bất quy tắc">Nguồn: Động từ bất quy tắc</option>
+            <option value="ALL">Nguồn: Toàn bộ Sổ từ</option>
+          </select>
+          <button id="autoAssignRoadmapBtn" class="btn btn-primary btn-sm" type="button" style="padding:6px 10px;font-size:12px;font-weight:600;">⚡ Tự chia vào 30 ngày</button>
         </div>
         <div id="toeicRoadmapGrid" class="roadmap-grid"></div>
       </div>
@@ -5698,8 +5712,118 @@ Hãy liệt kê 4 đến 6 từ/cụm từ tiếng Anh tương ứng chính xác
   }
 
 
+  // Auto-distribute loaded vocabulary into Day 01..Day 30 (v4.5)
+  function filterVocabByRoadmapSource(sourceKey) {
+    const all = state.vocab || [];
+    if (sourceKey === 'ALL') return all;
+    if (sourceKey === 'TOEIC_COMBO') {
+      return all.filter(v => (v.tags || []).some(t =>
+        t === 'TOEIC' || t === 'ETS 2027' || t === 'TSL 1.2' || /^TSL/i.test(t)
+      ));
+    }
+    return all.filter(v => (v.tags || []).includes(sourceKey));
+  }
+
+  async function autoAssignRoadmapTags(sourceKey) {
+    const targets = filterVocabByRoadmapSource(sourceKey);
+    if (!targets.length) {
+      const hint = sourceKey === 'Oxford 3000'
+        ? 'Hãy bấm "📘 Nạp Oxford 3000" trong Sổ từ trước rồi chia lại nhé!'
+        : sourceKey === 'ETS 2027'
+          ? 'Hãy bấm "⚡ Nạp ETS 2027" trong Sổ từ trước rồi chia lại nhé!'
+          : sourceKey === 'Bất quy tắc'
+            ? 'Hãy bấm "🔁 Nạp Bất quy tắc" trước rồi chia lại nhé!'
+            : 'Chưa có từ nào thuộc nguồn này trong Sổ từ.';
+      showToast(hint);
+      return;
+    }
+
+    const sorted = [...targets].sort((a, b) => (a.word || '').localeCompare(b.word || ''));
+    const total = sorted.length;
+    const perDayBase = Math.floor(total / 30);
+    const remainder = total % 30;
+    const updated = [];
+    let cursor = 0;
+
+    for (let d = 0; d < 30; d++) {
+      const count = perDayBase + (d < remainder ? 1 : 0);
+      const dayTag = `Day ${String(d + 1).padStart(2, '0')}`;
+      for (let k = 0; k < count && cursor < total; k++, cursor++) {
+        const rec = sorted[cursor];
+        const cleanTags = (rec.tags || []).filter(t => !/^Day \d{2}$/i.test(t));
+        cleanTags.push(dayTag);
+        updated.push({ ...rec, tags: Array.from(new Set(cleanTags)) });
+      }
+    }
+
+    const btn = document.getElementById('autoAssignRoadmapBtn');
+    const oldText = btn ? btn.textContent : '';
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ Đang chia...'; }
+    try {
+      const BATCH = 300;
+      for (let i = 0; i < updated.length; i += BATCH) {
+        await idbPutBatch('vocab_book', updated.slice(i, i + BATCH));
+        await yieldToUI();
+      }
+      await loadVocab();
+      if (typeof renderToeicRoadmap === 'function') renderToeicRoadmap();
+      showToast(`Đã chia ${updated.length.toLocaleString('vi-VN')} từ đều vào 30 ngày (~${Math.ceil(total / 30)} từ/ngày)!`);
+    } catch (err) {
+      showToast('Lỗi chia lộ trình: ' + (err.message || err));
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = oldText || '⚡ Tự chia vào 30 ngày'; }
+    }
+  }
+
+  async function clearRoadmapDayTags() {
+    const withDay = (state.vocab || []).filter(v => (v.tags || []).some(t => /^Day \d{2}$/i.test(t)));
+    if (!withDay.length) {
+      showToast('Hiện chưa có từ nào gắn nhãn Day.');
+      return;
+    }
+    const cleaned = withDay.map(v => ({
+      ...v,
+      tags: (v.tags || []).filter(t => !/^Day \d{2}$/i.test(t))
+    }));
+    const BATCH = 300;
+    for (let i = 0; i < cleaned.length; i += BATCH) {
+      await idbPutBatch('vocab_book', cleaned.slice(i, i + BATCH));
+      await yieldToUI();
+    }
+    await loadVocab();
+    if (typeof renderToeicRoadmap === 'function') renderToeicRoadmap();
+    showToast(`Đã gỡ nhãn Day khỏi ${cleaned.length.toLocaleString('vi-VN')} từ.`);
+  }
+
+  function wireRoadmapAutoAssignEvents() {
+    document.getElementById('autoAssignRoadmapBtn')?.addEventListener('click', () => {
+      const sel = document.getElementById('roadmapSourceSelect');
+      const sourceKey = sel ? sel.value : 'Oxford 3000';
+      const label = sel ? sel.options[sel.selectedIndex].text.replace(/^Nguồn:\s*/, '') : sourceKey;
+      const targets = filterVocabByRoadmapSource(sourceKey);
+      if (!targets.length) {
+        autoAssignRoadmapTags(sourceKey);
+        return;
+      }
+      const avg = Math.ceil(targets.length / 30);
+      showConfirm(
+        'Tự chia từ vào Lộ trình 30 ngày',
+        `Chia đều <strong>${targets.length.toLocaleString('vi-VN')} từ</strong> từ <strong>${escapeHtml(label)}</strong> vào <strong>Day 01 – Day 30</strong> (~<strong>${avg} từ/ngày</strong>)?<br><span style="font-size:12px;color:var(--muted);">Không mất hay trùng từ; bạn có thể bấm "Gỡ nhãn Day" bất cứ lúc nào.</span>`,
+        () => autoAssignRoadmapTags(sourceKey)
+      );
+    });
+
+    document.getElementById('clearRoadmapTagsBtn')?.addEventListener('click', () => {
+      showConfirm(
+        'Gỡ toàn bộ nhãn Day 01–30',
+        'Chỉ gỡ nhãn <strong>Day 01–30</strong> để chia lại lộ trình; <strong>không xóa</strong> bất kỳ từ vựng nào khỏi Sổ từ.',
+        () => clearRoadmapDayTags()
+      );
+    });
+  }
+
   // ==============================
-  // 12B. DEDICATED IRREGULAR VERBS TABLE (v4.4)
+  // 12B. DEDICATED IRREGULAR VERBS TABLE (v4.5)
   // ==============================
   function stripViAccents(str) {
     return String(str || '')
@@ -6096,6 +6220,7 @@ Hãy liệt kê 4 đến 6 từ/cụm từ tiếng Anh tương ứng chính xác
     });
 
     wireIrregularEvents();
+    wireRoadmapAutoAssignEvents();
 
     document.getElementById('loadIrregularVerbsPackBtn')?.addEventListener('click', () => {
       showConfirm(
